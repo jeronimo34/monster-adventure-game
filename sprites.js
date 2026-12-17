@@ -46,12 +46,20 @@ class PixelArt {
     }
   }
 
-  stamp(lines, palette) {
-    lines.forEach((line, y) => {
-      [...line].forEach((code, x) => {
-        if (palette[code]) this.rect(palette[code], x, y);
-      });
-    });
+  mirror(draw) {
+    draw();
+    this.ctx.save();
+    this.ctx.translate(this.canvas.width, 0);
+    this.ctx.scale(-1, 1);
+    draw();
+    this.ctx.restore();
+  }
+
+  glow(color, x, y, radius) {
+    const gradient = this.ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, "transparent");
+    this.rect(gradient, x - radius, y - radius, radius * 2, radius * 2);
   }
 
   url() {
@@ -60,416 +68,439 @@ class PixelArt {
 }
 
 const Sprites = (() => {
-  const ink = "#22213d";
-  const pearl = "#fff8e5";
-  const snow = "#ffffff";
-  const shadow = "#c4c5e4";
-  const pink = "#ff8890";
-  const gold = "#ffcf42";
-  const amber = "#ec8038";
-  const iconPalette = {
-    "#": ink, W: snow, w: pearl, s: shadow, S: "#858ab0", n: "#39466e", N: "#596d96",
-    y: gold, Y: "#fff695", o: amber, b: "#a24a37", r: "#f04c4d", R: "#ac2945", p: pink,
-    t: "#6b3638", T: "#ce7440", M: "#f9ae54", m: "#ffda96", g: "#4ec87a", G: "#198268",
-    v: "#ad83fd", V: "#704ddb", h: "#a8efff", a: "#4ad6ff", B: "#3884e8", d: "#3849bb",
-  };
-  const icons = {
-    coin: [
-      "    ######", "  ##YYYYyy##", " #YWWyyyyooo#", " #YYyoooooyo#", "#YYyoYYYYoyoo#",
-      "#Yyyooyyyoyoo#", "#Yyyooyyyoyoo#", "#yyyooyyyoyob#", "#yyyooyyyoyob#",
-      "#yyyoYYYYoyob#", " #yoyoooooyb#", " #oyyyyyyyob#", "  ##ooooob##", "    ######",
-    ],
-    stone: [
-      "      ##", "     #wh#", "    #whha#", "   #whhhha#", "  #whhaaaaB#", " #whhhaaaaBB#",
-      "#whhhaaaaaBBB#", "#hhaaahhBBBBd#", " #aaahhaBBBd#", "  #aahaBBBd#", "   #aaBBBd#",
-      "    #aBBd#", "     #Bd#", "      ##",
-    ],
-    potion: [
-      "    ######", "    #MmmT#", "    #TTTb#", "   #wwwwss#", "   ##wssS##", "   #wWwwss#",
-      "  #wWwppprs#", " #wWprrrrrrs#", " #wWrrrWrrRs#", " #wprrWWWRRs#", " #wrrrRWRRRs#",
-      " #srrrRRRRRS#", "  #sRRRRRRS#", "   #ssssSS#", "    ######",
-    ],
-    compass: [
-      "       ####", "      #yYYo#", "     ##o##o##", "   ##yyYYYYyo##", "  #yYYoonnoyyoo#",
-      " #yYonnwSsnnnooo#", " #yonhhwnnrpnnoo#", "#yYnhhhnnrprnnnbo#", "#yonyynnrprnnnSbo#",
-      "#yonwnn#y#nnnwnbo#", "#yonSnhh#Snnnynbo#", "#oynnhaSnnnhhhnbo#", " #onaSnnnnhhhnbo#",
-      " #oonnnwShnnnboT#", "  #ooonnnnnboob#", "   ##oobbbobb##", "     ########",
-    ],
-    paw: [
-      "      ###   ###", "     #mmy# #mmy#", "     #MMy# #MMy#", " ### #MTo# #MTo#",
-      "#mmy# ###   ### ###", "#MMy#    ###   #mmy#", "#MTo#   #mmy#  #MMy#", " ###   #mmmMy# #MTo#",
-      "      #mMMMyyo# ###", "    ##mMMMMMyyo#", "   #mMMMMMMMMyo##", "  #mMMMMMMMMMMyoT#",
-      "  #MMMMMMMMMMMyoT#", "  #TMMMMMooMMMooT#", "   #oooT####TToT#", "    ####    ####",
-    ],
-    bag: [
-      "      ######", "     #TmmmMT#", "    #Tb####bT#", "   ###TTTTTT###", "  #bTmmmmmmmmMb#",
-      " #bTMmmMMMMMMMTb#", " #bTMMMMMMMMMMTb#", " #bTMMMTTTTMMMTb#", " #bbTTT#yy#TTTbb#",
-      "##Tbbbt#yo#tbbbT##", "#MtTTT######TTTtM#", "#TtTMmmmMMMmmMTtT#", "#TtTMTbbbbbbTMTtT#",
-      "#btTMmmmmmmmMMTtb#", "##tTMMMMMMMMMMTt##", "  #TbbbbbbbbbbT#", "   ############",
-    ],
-    book: [
-      "         ######", "     ####rpprrr#", "  ###rrppprrrrR#", " #ppprrrrrrrrrR#", " #rRrrrYYrrrrrR#",
-      " #rRrrYyyYrrrrR#", " #rRrYyyoyYrrrR#", " #rRrrYooYrrrrR#", " #rRrrryYrrrRRR#",
-      " #rRrrrrrrrrR###", " #rRrrrrRR##wss#", " #rRRR##wwwws###", " #R##wwwws##yy#",
-      " #rwwss###  y #", "  #####     # #",
-    ],
-    scroll: [
-      "   ############", "  #mmwwwwwwwwmm#", "  #MmyyyyyyymMM#", "  #M#########TT#",
-      "   #mwwwwwwm###", "   #mwnnnnwm#", "   #mwwwwwwm#", "   #mwnnnwwm#", "   #mwwwwwwm#",
-      "   #mwnnwrpr#", "   #mwwwrYyrR#", "  ##mwwwwrrR#", " #MmwwwwwRrR#", " #MTmmmm#R R#",
-      "  #######   #",
-    ],
-    gear: [
-      "      ####", "     #wwws#", "  ## #wwws# ##", " #ww#wwwwws#ws#", " #swwwssswwwss#", "  #wws###swws#",
-      "##wws#   #swws##", "#wwss#   #sswws#", "#wwss#   #sssss#", "##wws#   #swss##",
-      "  #sws###swss#", " #wwwwssswwwss#", " #ss#wwwwss#ss#", "  ## #wwss# ##", "     #ssss#", "      ####",
-    ],
-    lock: [
-      "    #####", "   #wssss#", "  #ws###Ss#", "  #ws# #Ss#", "  #ws# #Ss#", " ##ww###ww##",
-      " #wwwwwwwws#", " #wssssssss#", " #wss###ssS#", " #sss###ssS#", " #ssss#sssS#", " #SSSSSSSSS#", "  #########",
-    ],
-    crown: [
-      "       ##", "      #YY#", " ##   #yo#   ##", "#YY# #yYYo# #YY#", "#yy##yyYYyo##yo#", " #yyyyyYYyyyyo#",
-      " #Yyyyyooyyyyo#", " #yyyyyrryyyyy#", "  #oyyyrryyyo#", "  #oyyyyyyyyo#", "  #obbbbbbboo#", "  #YYYYyyyyyo#", "   ##########",
-    ],
-    star: [
-      "       #", "      #Y#", "     #Yyy#", "     #Yyy#", "#####Yyyyo#####", "#YYYYyyyyyyyyy#",
-      " #Yyyyyyyyyyo#", "  #Yyyyyyyyo#", "   #yyyyyyo#", "   #yyyoyyo#", "  #Yyyoooyyo#",
-      "  #yoo# #oyo#", "  #o##   ##o#", "  ##       ##",
-    ],
-    heart: [
-      "  ####  ####", " #Wppr##pprr#", "#WpprrrrrrrrR#", "#WprrrrrrrrrR#", "#prrrrrrrrrRR#",
-      "#rrrrrrrrrrRR#", " #rrrrrrrrRR#", "  #rrrrrrRR#", "   #rrrrRR#", "    #rrRR#", "     #RR#", "      ##",
-    ],
-    shield: [
-      "      ##", "   ###YY###", " ##YYyaaayy##", "#YYaaaWhhaBBoo#", "#yaaaWWaaBBBo#", "#yaaWWaaaBBdo#",
-      "#yaWaaaaBBBdo#", "#yaaaaBBBBddo#", " #yaaBBBBddo#", " #yaBBBdddoo#", "  #yBBdddoo#",
-      "   #ydddoo#", "    #yooo#", "     #yo#", "      ##",
-    ],
-    spark: [
-      "      ##", "      #Y#  ##", "  ##  #Y# #y#", "   #y#Ywy#y#",
-      "    #YwwwY# ", " ###YwwwwwY###", "#YYYwwwwwwwyoo#", " ###ywwwwwy###",
-      "    #ywwwy# ", "   #y#ywyo#y#", "  #o# #y# #o#", "  ##  #o#  ##", "      ##",
-    ],
-    wing: [
-      "          ####", "        ##WWs#", "      ##WWws#", "    ##WWWws###", "   #WWWWwsWWs#",
-      "  #WWWwwWWws#", " #WWwwWWwss#", " #WwwWWss##", " #wwwwwws#", " #wwwsss#", " #wss###", "#os##", "##",
-    ],
-    chat: [
-      "   ##########", "  #WWWWWWWWww#", " #WWWWWWWWWWws#", " #WWWWWWWWWWws#", " #WnnWnnWnnWws#",
-      " #WnnWnnWnnWws#", " #WWWWWWWWWWws#", " #wwwwwwwwwwss#", "  #ssssssssss#", "   ##sw######",
-      "   #sw#", "   ###",
-    ],
-    flag: [
-      "  ##", " #Yy#", " #oo######", "  #Wrrprrr###", "  #WrrrrRRrrr#", "  #WrrrrRRrrr#",
-      "  #WRRRRrrrRR#", "  #W####RRRRR#", "  #s#   #####", "  #s#", "  #s#", "  #S#", "  #S#", "  ###",
-    ],
-    check: [
-      "          ##", "         #gg#", "        #ggG#", "       #ggG#", " ##   #ggG#", "#gg# #ggG#",
-      "#ggg#ggG#", " #ggggG#", "  #ggG#", "   ##",
-    ],
-    traveler: [
-      "          ####", "        ##mmMM##", "       #mMMMToTT#", "      #mMMTTTTTT#   ##",
-      "     #mMT######### #WW#", "     #MT#hha#hha#T#Ww#", "    #TTT#haB#aaB#T#s#",
-      "    #####BBB#BBB####", "   #TMMmmmmMMMMMMTTT#", "   #TTbbbbbbbbbbbbb#", "    #tttmmmmmmmmtt#",
-      "    #ttm##mmmm##mt#", "    #tmm##mmmm##mm#", "     #Mppmmmmmmpp#", "  ### #TMmmmMMMT#",
-      " #prr##RrrrrrrrrR#", "  #rrrR#RRRRRRR#r#", "   ###t#aahBByB#R#", "    #Mt#aaaBByB#M#",
-      "    #Tt#BBByyyB#T#", "     ##nBBdddddn#", "      #nnn###nnn#", "      #Tb#   #Tb#", "      ####   ####",
-    ],
-  };
   const cache = new Map();
+  const icons = {
+    compass: '<circle cx="16" cy="16" r="12" fill="#172331"/><circle cx="16" cy="16" r="10"/><path fill="url(#g)" d="m16 1 3 12 12 3-12 3-3 12-3-12-12-3 12-3Z"/><path d="m8 8 5 3m11-3-5 3m5 13-5-3M8 24l5-3"/><path fill="#302630" d="m16 11 4 5-4 5-4-5Z"/>',
+    coin: '<circle cx="16" cy="16" r="13" fill="url(#g)"/><circle cx="16" cy="16" r="10" stroke="#553421" fill="#986034"/><path fill="#ffdf8d" d="m16 7 2 6 5 3-5 2-2 7-2-7-5-2 5-3Z"/>',
+    stone: '<path stroke="#a0fcff" fill="#286383" d="m16 1 10 15-10 15L6 16Z"/><path stroke="none" fill="#66c8db" d="m16 2 4 14-4 13-9-13Z"/><path stroke="none" fill="#ccfffb" d="m16 2-3 14-6 0Z"/><path stroke="#e1ffff" d="m16 2-3 14 3 13m-9-13h18"/>',
+    gear: '<path stroke-width="2" d="m13 3 6 0 1 4 3 1 4-1 3 5-3 3v3l3 3-3 5-5-1-2 1-1 4h-6l-1-4-3-1-4 1-3-5 3-3v-4l-3-3 3-5 4 2 3-1Z"/><circle cx="16" cy="16" r="5" stroke-width="2"/>',
+    paw: '<path fill="#312a27" d="m3 3 10 6 3-3 3 3 10-6-3 13 2 5-6-1-6 10-6-10-6 1 2-5Z"/><path fill="url(#g)" d="m6 8 8 7-5-1Zm20 0-8 7 5-1ZM16 9l2 11-2 6-2-6Z"/><path d="m9 18 4 2m10-2-4 2"/>',
+    bag: '<path fill="#49372c" d="m9 3 7 2 7-2-3 7q9 6 8 14l-4 5H8l-4-5q-1-8 8-14Z"/><path d="M9 9h14m-13 3 12-1m-9 3-4 9m10-8 3 8M8 27h16"/><path fill="url(#g)" d="m16 14 3 6-3 4-3-4Z"/>',
+    book: '<path fill="#503332" d="M5 7 25 2l2 22-20 5-2-3Z"/><path d="m9 6 2 19M6 26l20-5M9 28l16-4"/><path fill="url(#g)" d="m17 8 2 4 4 1-4 2-1 5-2-4-4-1 4-3Z"/>',
+    scroll: '<path fill="#493f33" d="M8 3h18l2 3-2 4h-4l1 15-3 4H5l-2-4 2-3h3Z"/><path d="M8 9h14l1-5M5 22h12l2 4 3-1m-10-12h7m-7 4h5"/>',
+    relic: '<circle cx="16" cy="17" r="10" stroke-width="2"/><circle cx="16" cy="17" r="7"/><path fill="#6d4720" d="m16 1 6 6-6 6-6-6Zm0 21 3 4-3 5-3-5ZM4 14l3 4-3 4-3-4Zm24 0 3 4-3 4-3-4Z"/><path d="M16 5v4" stroke="#ffeac1" stroke-width="2"/>',
+    lock: '<path stroke-width="2.4" d="M10 14V9a6 6 0 0 1 12 0v5"/><path fill="#313340" d="M6 14h20v14H6Z"/><path d="M16 20v4" stroke-width="3"/>',
+    check: '<path stroke-width="3.2" d="m5 16 7 8L28 7"/>',
+    chat: '<path d="M4 5h24v17H16l-8 6v-6H4zm5 7h14M9 16h9" stroke-width="2"/>',
+    heart: '<path fill="#884342" d="M16 28 4 15C-3 5 11 0 16 10c5-10 19-5 12 5Z"/><path d="M9 15h14m-7-4v11"/>',
+    crown: '<path fill="url(#g)" d="m3 8 8 7 5-12 5 12 8-7-4 15H7ZM7 26h18"/><path fill="#6a3826" d="m16 12 3 6-3 4-3-4Z"/>',
+    star: '<path fill="url(#g)" d="m16 1 2 10 8-5-5 8 10 2-10 2 5 8-8-5-2 10-2-10-8 5 5-8-10-2 10-2-5-8 8 5Z"/>',
+    potion: '<path fill="#221e2d" d="M11 3h10v5h-2v4a9 9 0 1 1-6 0V8h-2Z"/><path fill="#c84740" stroke="#ff8781" d="M9 20q5-5 14 0a7 7 0 0 1-14 0Z"/><path d="M12 8h8m-8 8 2-2"/>',
+    flag: '<path stroke-width="2" d="M14 6 4 16l10 10M5 16h22M19 5h8v22h-8"/>',
+    spark: '<path fill="url(#g)" d="M5 28Q16 11 27 4L16 22l1-6Zm9 1 13-16-6 13 1-5Z"/>',
+    wing: '<path fill="#303947" d="M5 27Q1 6 29 4l-8 7 5-1-9 7 4 1-9 5Z"/><path d="M3 30Q13 14 26 6"/>',
+    shield: '<path fill="#39404a" d="M4 8 16 3l12 5q0 14-12 22Q4 22 4 8Z"/><path fill="url(#g)" d="M16 7v18q-7-4-8-14Z"/>',
+    fang: '<path fill="url(#g)" d="M5 4h8l-2 10 2 8-6-6ZM17 5l10-1-2 13-9 12 4-15Z"/>',
+    drain: '<path stroke="#ffaf90" fill="#954343" d="M16 2Q13 9 9 14a9 9 0 1 0 14 0Z"/><path d="M11 19q0 5 5 5" stroke-width="2"/>',
+    frost: '<path stroke="#a6e8ff" stroke-width="2" d="M16 2v28M4 9l24 14M4 23 28 9M12 5l4 4 4-4m-8 22 4-4 4 4M5 14l5-1-1-5m14 16-1-5 5-1M5 18l5 1-1 5M23 8l-1 5 5 1"/>',
+    mark: '<path stroke="#d7aeff" d="M16 2 5 16l11 14 11-14ZM16 2v28M4 8l24 16M4 24 28 8"/><circle cx="16" cy="16" r="5" fill="#7244a7"/>',
+    flame: '<path fill="#cf5925" d="M15 2q9 7 6 13l5-5q6 17-10 20Q0 27 7 11l3 6q6-5 5-15Z"/><path fill="#fff2a4" d="M17 15q-12 11 0 13 6-3 0-13Z"/>',
+    rage: '<path fill="#973b36" d="M2 5 13 14 16 4l3 10L30 5l-6 17-8 7-8-7Z"/><path d="M7 15l6 4M25 15l-6 4M16 17v8"/>',
+    eye: '<path d="M2 16Q16 0 30 16 16 32 2 16ZM16 2v5M16 30v-5"/><circle cx="16" cy="16" r="6" fill="#619f9c"/><path fill="#0d1826" d="m16 10 2 6-2 6-2-6Z"/>',
+    moon: '<path fill="url(#g)" d="M21 3A13 13 0 1 0 29 19 11 11 0 0 1 21 3Z"/><path d="M22 6v9m-4-5h8"/>',
+    bell: '<path fill="#58422d" d="M4 24q4-4 4-10a8 8 0 0 1 16 0q0 6 4 10Z"/><path d="M15 5V2h2v3M7 20h18m-13-9 1-1M13 27q3 5 6 0" stroke-width="2"/>',
+  };
 
   function icon(name) {
     if (!cache.has(name)) {
-      const rows = icons[name];
-      const art = new PixelArt(Math.max(...rows.map(row => row.length)), rows.length);
-      art.stamp(rows, iconPalette);
-      cache.set(name, art.url());
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#e2c184" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+        <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff0b7"/><stop offset="1" stop-color="#a86d38"/></linearGradient></defs>
+        ${icons[name]}</svg>`;
+      cache.set(name, `data:image/svg+xml,${encodeURIComponent(svg)}`);
     }
     return cache.get(name);
   }
 
+  // 暗部、地色、反射光、輪郭光、魔力の色。
   const palettes = [
-    ["#206457", "#40ad68", "#7edd65", "#cafa82"],
-    ["#a4334d", "#e55342", "#ff9448", "#ffd272"],
-    ["#2c5996", "#3d99d4", "#75e2f4", "#c6ffff"],
-    ["#623f9f", "#9a69d9", "#c99aff", "#fac0ff"],
-    ["#996235", "#e79832", "#ffd74c", "#fff69c"],
-    ["#a44369", "#eb6590", "#ff94ab", "#ffd2c9"],
-    ["#584c75", "#8981a6", "#b9b4db", "#f4eafa"],
-    ["#205672", "#298d9d", "#45d9bc", "#9affdd"],
+    ["#192533", "#354257", "#62768b", "#aabfc4", "#69f6e7"],
+    ["#2c1920", "#623338", "#aa5140", "#ef9963", "#ff8031"],
+    ["#192942", "#374f6f", "#7495b1", "#d5edf7", "#85ccff"],
+    ["#271f3b", "#503862", "#8c649c", "#d6a7d7", "#e68bff"],
+    ["#302839", "#574654", "#9d7762", "#f5d796", "#ffc336"],
   ];
-  const tones = [0, 4, 1, 7, 6, 4, 5, 3, 1, 5, 1, 6, 4, 3, 7, 2, 3, 0, 1, 2];
 
-  function monster(id, phase = 0) {
+  function monster(id, phase = 0, rank = 0) {
     const key = `${id}-${phase}`;
     if (MOD.monsters[key] || MOD.monsters[id]) return MOD.monsters[key] || MOD.monsters[id];
-    if (cache.has(key)) return cache.get(key);
+    const code = `${key}-${rank}`;
+    if (cache.has(code)) return cache.get(code);
+    const p = new PixelArt(80, 80);
     const shape = (id - 1) % 20;
     const area = Math.floor((id - 1) / 20);
-    const color = id === 100 && phase ? [3, 6, 4][phase - 1] : (tones[shape] + area * 3) % 8;
-    const [deep, dark, main, light] = palettes[color];
-    const a = new PixelArt(36, 36);
+    const [shade, base, mid, rim, glow] = palettes[phase > 1 ? (phase === 2 ? 1 : 2) : area];
+    const ink = "#090d17", ivory = "#fff1bf", bone = "#beac89", brass = "#c28749";
+    const soul = rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : glow;
 
-    function ball(x, y, rx, ry, fill = main, shade = dark) {
-      a.oval(ink, x, y, rx + 1, ry + 1);
-      a.oval(shade, x, y, rx, ry);
-      a.oval(fill, x, y - 1, rx, Math.max(1, ry - 1));
+    function jewel(x, y, r) {
+      p.poly(ink, x, y - r - 2, x + r, y, x, y + r + 2, x - r, y);
+      p.poly(soul, x, y - r, x + r - 1, y, x, y + r, x - r + 1, y);
+      p.rect("#ffffe5", x, y - r + 1, 1, r);
+      p.glow(soul + "88", x, y, r * 3);
     }
 
-    function face(y, gap = 5, mouth = true) {
-      for (const side of [-1, 1]) {
-        const x = 17 + gap * side;
-        a.oval(pink, x + side, y + 2, 2, 1);
-        a.rect(ink, x - 1, y - 2, 3, 4);
-        a.rect(snow, x - 1, y - 2);
-        a.rect(deep, x, y + 1);
-      }
-      if (mouth) {
-        a.rect(ink, 16, y + 2, 3);
-        a.rect(ink, 15, y + 1);
-        a.rect(ink, 19, y + 1);
-      }
+    function eye(x, y) {
+      p.rect(ink, x - 3, y - 2, 7, 5);
+      p.rect(soul, x - 2, y, 5, 1);
+      p.rect("#fffddd", x, y - 1, 1, 3);
+      p.glow(soul + "99", x, y, 7);
     }
 
-    function feet() {
-      ball(12, 32, 3, 1);
-      ball(22, 32, 3, 1);
+    function horn(x, y, dx, h) {
+      p.poly(ink, x - 5, y, x + dx, y - h, x + 4, y - 3, x + 3, y + 2);
+      p.poly(bone, x - 3, y, x + dx, y - h, x + 2, y - 2);
+      p.line(ivory, x - 3, y - 1, x + dx, y - h);
+      p.rect(brass, x - 3, y - 4, 6);
     }
 
-    function body() {
-      feet();
-      ball(17, 26, 8, 6);
-      a.oval(pearl, 17, 28, 5, 3);
-      ball(10, 27, 2, 2);
-      ball(24, 27, 2, 2);
-    }
-
-    function head(y = 18) {
-      ball(17, y, 10, 7);
-      a.oval(light, 14, y - 5, 4, 1);
-      a.oval(pearl, 17, y + 4, 8, 2);
-      face(y + 1);
-    }
-
-    function ears() {
-      for (const side of [-1, 1]) {
-        const x = 17 + side * 10;
-        a.poly(ink, x + side * 3, 3, x + side, 20, 17, 16);
-        a.poly(dark, x + side * 2, 6, x, 17, 17, 16);
-        a.poly(pink, x + side, 9, x - side, 16, 17, 16);
-      }
-    }
-
-    function sprout() {
-      a.poly(ink, 17, 14, 8, 8, 7, 3, 14, 4, 17, 7, 20, 3, 27, 2, 25, 8);
-      a.poly("#489755", 17, 12, 9, 7, 9, 4, 14, 6, 17, 9, 20, 5, 25, 4, 24, 7);
-      a.line("#c6fa6b", 18, 10, 23, 5);
-      a.line("#9bdf52", 10, 5, 16, 9);
-    }
-
-    function wings(y) {
+    function mask(x, y, long) {
+      p.poly(ink, x - 12, y - 5, x, y - 12, x + 12, y - 5, x + 9, y + 6,
+        x, y + long + 2, x - 9, y + 6);
       for (const s of [-1, 1]) {
-        a.poly(ink, 17, y + 9, 17 + s * 10, y - 5, 17 + s * 17, y - 8, 17 + s * 15, y + 9, 17 + s * 12, y + 7, 17 + s * 8, y + 12);
-        a.poly(deep, 17, y + 7, 17 + s * 10, y - 3, 17 + s * 16, y - 6, 17 + s * 14, y + 6, 17 + s * 12, y + 5, 17 + s * 8, y + 10);
-        a.line(main, 17 + s * 8, y + 2, 17 + s * 15, y - 5, 2);
+        p.poly(s < 0 ? bone : mid, x, y - 10, x + s * 10, y - 5, x + s * 8, y + 4, x, y + long);
+        p.poly(ink, x + s * 2, y, x + s * 10, y - 3, x + s * 6, y + 5, x + s * 3, y + 4);
+        p.line(soul, x + s * 3, y + 2, x + s * 7, y);
+        p.line(ivory, x, y - 10, x + s * 10, y - 5);
+        p.line(shade, x + s * 4, y + 6, x + s, y + long - 1);
+      }
+      p.line(ivory, x, y - 9, x, y + long - 4);
+      p.glow(soul + "73", x, y + 1, 10);
+    }
+
+    function claw(x, y) {
+      p.poly(ink, x - 3, y - 6, x + 4, y - 9, x + 6, y, x - 10, y);
+      p.poly(mid, x - 2, y - 5, x + 2, y - 5, x + 4, y - 2, x - 6, y - 2);
+      for (let i = 0; i < 3; i++) p.line(bone, x - 7 + 3 * i, y - 1, x - 5 + 3 * i, y - 3);
+    }
+
+    function plate(x, y, r) {
+      p.poly(ink, x, y - r, x + r, y - 4, x + r - 2, y + 5, x, y + r, x - r + 1, y + 4, x - r, y - 5);
+      p.poly(base, x, y - r + 2, x + r - 2, y - 3, x + r - 4, y + 4, x, y + r - 3, x - r + 2, y + 3, x - r + 2, y - 4);
+      p.poly(mid, x, y - r + 2, x + r - 2, y - 3, x, y - 1, x - r + 2, y + 3, x - r + 2, y - 4);
+      p.line(rim, x - r + 1, y - 5, x, y - r + 1);
+      p.line(brass, x - r + 2, y + 3, x, y + r - 2);
+    }
+
+    function wings(top) {
+      p.mirror(() => {
+        p.poly(ink, 35, 43, 22, top + 4, 11, top, 1, 9 + top, 7, top + 9, 1, 58,
+          11, 47, 15, 57, 20, 49, 29, 61, 35, 56);
+        p.poly(base, 32, 46, 20, top + 7, 10, top + 4, 5, 48, 11, 43, 16, 51, 21, 44, 28, 53);
+        for (const x of [5, 15, 26]) {
+          p.poly(shade, 12, top + 6, x + 7, 44, x, 51);
+          p.line(mid, 12, top + 6, x, 49);
+        }
+        p.line(rim, 3, top + 8, 11, top + 1);
+        p.line(mid, 11, top + 1, 21, top + 6, 2);
+        p.line(soul, 21, top + 7, 28, 36);
+        p.poly(bone, 9, top + 6, 13, top - 3, 14, top + 5);
+      });
+    }
+
+    function mantle() {
+      p.poly(ink, 37, 11, 49, 18, 54, 32, 63, 38, 61, 47, 73, 68, 55, 61, 63, 76,
+        38, 67, 31, 76, 27, 62, 8, 73, 17, 49, 14, 42, 25, 33, 26, 23);
+      p.poly(base, 37, 12, 48, 19, 52, 32, 58, 39, 42, 32, 40, 36, 23, 39, 29, 23);
+      p.poly(mid, 37, 14, 44, 18, 35, 18, 25, 34, 28, 24);
+      p.poly(ink, 39, 19, 48, 31, 38, 40, 29, 32, 32, 24);
+      p.mirror(() => {
+        p.poly(shade, 20, 43, 34, 37, 23, 57, 13, 66);
+        p.poly(base, 28, 39, 37, 43, 19, 53);
+        p.poly(base, 34, 45, 39, 49, 30, 66);
+        p.line(brass, 19, 40, 39, 47);
+        p.line(bone, 21, 40, 27, 41);
+      });
+      jewel(40, 47, 4);
+    }
+
+    function beast() {
+      // 横向きの獣。奥の脚と尾を先に描く。
+      p.poly(ink, 41, 40, 63, 43, 54, 62, 53, 71, 46, 71, 46, 57, 33, 57, 30, 72, 24, 72, 26, 44);
+      claw(50, 72);
+      claw(27, 71);
+      p.poly(ink, 48, 43, 59, 28, 69, 24, 76, 13, 77, 29, 70, 39, 75, 39, 62, 51);
+      p.poly(mid, 52, 44, 62, 29, 72, 24, 75, 18, 74, 32, 63, 42);
+      p.poly(rim, 59, 40, 71, 24, 76, 15, 74, 26, 68, 33, 70, 28);
+      p.poly(base, 56, 37, 70, 31, 62, 39, 71, 37, 59, 45);
+      p.poly(ink, 17, 33, 32, 24, 58, 36, 65, 46, 61, 55, 69, 61, 66, 73, 58, 74, 60, 65,
+        48, 55, 33, 57, 23, 74, 14, 74, 21, 56, 14, 49);
+      p.poly(base, 20, 35, 32, 26, 56, 37, 62, 46, 58, 56, 66, 62, 63, 71, 63, 64, 51, 56, 46, 49, 24, 53, 17, 68);
+      p.poly(mid, 29, 28, 54, 36, 62, 46, 52, 40, 48, 45, 43, 39, 33, 41);
+      p.poly(shade, 61, 48, 56, 57, 65, 63, 53, 54, 49, 46);
+      p.line(rim, 44, 33, 57, 38);
+      claw(20, 75);
+      claw(63, 75);
+      for (const x of [33, 38, 42]) {
+        p.line(ink, x, 37, x - 4, 51);
+        p.line(brass, x + 1, 37, x - 3, 51);
       }
     }
 
+    if (phase || rank) {
+      const metal = rank ? soul : "#e4ac57";
+      p.glow(metal + "52", 40, 34, 38);
+      for (let i = 0; i < 160; i++) {
+        const theta = i * Math.PI / 80;
+        const r = 27 + (i % 10 === 0 ? 3 : 0);
+        p.rect(metal, 40 + Math.cos(theta) * r, 34 + Math.sin(theta) * r, 1, i % 10 ? 1 : 3);
+      }
+    }
     switch (shape) {
-      case 0: // 葉耳のキツネ
-        ball(29, 24, 4, 6);
-        a.oval(pearl, 30, 20, 3, 3);
-        body();
-        ears();
-        head();
-        sprout();
-        break;
-      case 1:
-        feet();
-        ball(17, 22, 12, 10);
-        a.oval(light, 13, 16, 5, 2);
-        sprout();
-        face(22);
-        ball(7, 26, 3, 2);
-        ball(27, 26, 3, 2);
-        break;
-      case 2:
-        feet();
-        ball(17, 24, 8, 8, pearl, shadow);
-        ball(17, 15, 14, 9);
-        a.oval(main, 17, 11, 10, 6);
-        a.oval(pearl, 12, 10, 4, 3);
-        a.oval(pearl, 23, 13, 3, 2);
-        a.oval(pearl, 6, 16, 1, 2);
-        face(26, 4);
-        break;
-      case 3:
-        for (const x of [6, 26]) {
-          a.rect(ink, x - 1, 2, 5, 12);
-          a.rect(ink, x - 4, 5, 11, 4);
-          a.rect(amber, x, 3, 3, 10);
-          a.rect(gold, x - 3, 6, 9, 2);
-          ball(x + 1, 15, 5, 2);
+      case 0: // 狼
+      case 6: // 山猫
+        beast();
+        p.poly(ink, 9, 33, 15, 21, 34, 19, 47, 17, 40, 26, 53, 31, 39, 34, 48, 41,
+          33, 42, 36, 51, 26, 47, 22, 62, 13, 51, 12, 40);
+        p.poly(mid, 13, 32, 21, 23, 42, 20, 35, 27, 48, 30, 33, 33, 43, 39, 27, 38, 30, 46, 21, 43, 19, 54, 15, 45);
+        p.poly(rim, 15, 32, 32, 21, 42, 20, 28, 26, 38, 25, 32, 29, 46, 30, 26, 34);
+        p.poly(ink, 1, 39, 12, 31, 8, 12, 19, 23, 28, 23, 34, 34, 22, 44, 7, 49, 2, 46);
+        p.poly(base, 3, 40, 14, 30, 11, 18, 19, 25, 26, 26, 32, 33, 18, 41, 7, 44);
+        p.poly(rim, 5, 38, 12, 30, 22, 25, 26, 27, 14, 33, 12, 37);
+        p.poly(shade, 10, 42, 27, 34, 21, 41, 7, 45);
+        p.poly(ink, 17, 25, 30, shape === 6 ? 3 : 12, 29, 30);
+        p.poly(mid, 18, 25, 28, shape === 6 ? 8 : 16, 26, 29);
+        p.line(bone, 17, 25, 29, shape === 6 ? 6 : 13);
+        if (shape === 0) horn(31, 29, 8, 17);
+        else {
+          p.line(rim, 10, 24, 6, 6);
+          p.line(brass, 9, 40, 9, 50);
         }
-        body();
-        head(19);
-        a.oval(gold, 17, 15, 2, 2);
+        p.line(brass, 31, 36, 20, 49, 2);
+        p.rect(ink, 2, 39, 5, 4);
+        p.line(bone, 4, 44, 15, 41);
+        p.rect(ivory, 8, 44, 2, 3);
+        eye(16, 34);
+        jewel(22, 50, 3);
         break;
-      case 4:
-        feet();
-        ears();
-        ball(17, 21, 12, 11);
-        a.oval(pearl, 17, 26, 7, 5);
-        for (const x of [12, 22]) ball(x, 18, 4, 4, pearl, shadow);
-        face(18, 5, false);
-        a.poly(amber, 14, 20, 20, 20, 17, 24);
-        a.rect(gold, 15, 20, 5);
+      case 1: // 巡礼の影
+        mantle();
+        eye(35, 29);
+        eye(43, 29);
+        p.mirror(() => {
+          p.line(bone, 25, 46, 18, 54, 2);
+          for (let x = 12; x < 21; x += 3) p.line(ivory, x, 56, x + 5, 52);
+          jewel(14, 46, 4);
+        });
         break;
-      case 5:
-        feet();
-        for (const [x, y] of [[17, 13], [10, 16], [24, 16], [8, 23], [26, 23], [11, 27], [23, 27], [17, 28]]) {
-          ball(x, y, 5, 4, pearl, shadow);
+      case 2: // 甲蟲
+      case 8: // 蜘蛛
+        p.mirror(() => {
+          for (let i = 0; i < (shape === 2 ? 3 : 4); i++) {
+            const x = 6 + i * 4, y = 20 + i * 10;
+            p.poly(ink, 31, 41 + i * 5, x + 5, y - 5, x, y, x - 5, 65 + i * 3, x + 4, y + 5, 27, 54 + i * 3);
+            p.line(mid, x, y, 31, 43 + i * 4, 2);
+            p.line(rim, x, y, x - 4, 54 + i * 5);
+            p.rect(brass, x, y, 3, 3);
+          }
+        });
+        p.oval(ink, 40, 39, 19, 24);
+        plate(40, 31, 16);
+        jewel(40, 30, 7);
+        if (shape === 2) horn(39, 35, -3, 32);
+        plate(40, 52, 16);
+        p.mirror(() => {
+          p.poly(bone, 27, 58, 30, 59, 35, 73, 28, 68);
+          eye(33, 53);
+          if (shape === 8) eye(37, 47);
+        });
+        break;
+      case 3: // 鈴を吊るした枝角
+        p.mirror(() => {
+          p.poly(ink, 27, 40, 20, 45, 17, 74, 23, 74, 26, 57, 30, 51, 33, 75, 38, 75, 39, 41);
+          p.line(rim, 23, 47, 18, 71);
+          p.line(bone, 31, 52, 34, 70);
+          p.poly(base, 40, 28, 22, 43, 19, 53, 29, 48, 36, 60, 40, 51);
+          p.poly(mid, 40, 33, 24, 43, 34, 43, 30, 46, 40, 52);
+          p.line(ink, 36, 31, 13, 18, 4);
+          p.line(bone, 36, 31, 13, 18, 2);
+          for (let i = 0; i < 3; i++) {
+            const x = 14 + i * 8;
+            p.line(bone, x, 19 + i * 4, x - 5, 7 + i, 2);
+            p.line(ivory, x - 3, 12 + i, x + 1, 3 + i);
+            p.line(bone, x - 2, 14 + i * 2, x - 9, 11 + i);
+          }
+          p.rect(brass, 17, 21, 1, 12);
+          p.poly(brass, 14, 37, 17, 29, 20, 37);
+          p.rect(ivory, 14, 36, 7);
+        });
+        mask(40, 32, 15);
+        jewel(40, 52, 4);
+        break;
+      case 4: // 梟
+      case 12: // 烏
+        p.mirror(() => {
+          for (let i = 0; i < 6; i++) {
+            const x = 3 + i * 4, y = 22 + i * 4;
+            p.poly(ink, 33, 42, x, y - 15, x + 2, y + 12, 36, 65);
+            p.poly(base, 33, 44, x + 1, y - 10, x + 4, y + 8, 32, 60);
+            p.line(mid, x + 1, y - 10, 32, 43 + i * 2);
+            p.rect(rim, x + 2, y - 8, 2, 4);
+          }
+          p.poly(ink, 40, 31, 26, 40, 23, 70, 34, 61, 36, 75, 40, 68);
+          p.poly(mid, 40, 36, 28, 46, 29, 62, 35, 54, 39, 68);
+          if (shape === 4) horn(31, 28, -8, 15);
+        });
+        mask(40, 31, shape === 4 ? 10 : 19);
+        jewel(40, 53, 3);
+        break;
+      case 5: // 岩の巨躯
+      case 11: // 番人
+      case 14: // 熊
+        p.mirror(() => {
+          p.rect(ink, 19, 42, 17, 31);
+          plate(26, 58, 10);
+          claw(27, 76);
+          p.poly(ink, 39, 20, 14, 27, 3, 47, 3, 68, 17, 69, 21, 50, 39, 61);
+          plate(11, 54, 10);
+          plate(17, 35, 15);
+          if (shape === 5) horn(16, 32, -3, 19);
+          else if (shape === 14) claw(11, 71);
+          else p.line(brass, 3, 48, 16, 42, 2);
+        });
+        plate(40, 41, 18);
+        jewel(40, 44, 6);
+        if (shape === 11) {
+          p.poly(ink, 25, 28, 28, 12, 40, 6, 52, 12, 55, 28, 40, 35);
+          plate(40, 19, 14);
+          p.rect(ink, 28, 18, 24, 5);
+          p.rect(soul, 30, 20, 20);
+          p.line(ivory, 39, 10, 39, 30);
+        } else {
+          if (shape === 14) p.mirror(() => horn(32, 22, -9, 15));
+          mask(40, 23, 11);
         }
-        a.oval(pearl, 17, 21, 10, 9);
-        for (const x of [6, 28]) {
-          ball(x, 16, 4, 4);
-          a.rect(deep, x - 1, 15, 3, 3);
+        break;
+      case 7: // 蛾
+        p.mirror(() => {
+          p.poly(ink, 35, 33, 22, 15, 3, 7, 1, 29, 7, 43, 18, 46, 7, 55, 14, 76, 31, 62, 38, 48);
+          p.poly(mid, 35, 35, 21, 18, 5, 11, 3, 27, 10, 41, 32, 46, 11, 56, 15, 71, 29, 61, 37, 48);
+          p.poly(base, 35, 36, 6, 13, 12, 36, 24, 42, 34, 46, 13, 57, 17, 66, 33, 56);
+          for (let i = 0; i < 3; i++) p.line(rim, 5 + i * 3, 14 + i * 12, 35, 43);
+          p.oval(ink, 18, 31, 8, 6);
+          jewel(18, 31, 5);
+          jewel(23, 55, 4);
+          p.line(bone, 39, 29, 27, 9);
+          p.line(brass, 26, 9, 27, 16);
+        });
+        p.oval(ink, 40, 42, 6, 20);
+        for (let y = 28; y < 55; y += 7) jewel(40, y, 3);
+        break;
+      case 9: // 蓮
+        for (let i = 0; i < 3; i++) {
+          p.mirror(() => {
+            const x = 2 + i * 8;
+            p.poly(ink, 39, 47, x, 29 + i * 18, x + 12, 65, 37, 74);
+            p.poly(mid, 35, 53, x + 3, 36 + i * 16, x + 12, 62, 36, 71);
+            p.line(soul, x + 7, 45 + i * 11, 37, 66);
+          });
         }
-        ball(17, 21, 8, 6);
-        face(21, 4);
+        p.mirror(() => {
+          p.poly(base, 37, 57, 20, 40, 14, 10, 32, 25, 37, 7, 40, 54);
+          p.line(rim, 14, 10, 21, 38, 2);
+          p.poly(ink, 38, 58, 27, 40, 24, 26, 40, 31);
+          for (let i = 0; i < 4; i++) p.poly(bone, 25 + i * 4, 26 + i, 31 + i * 4, 37 + i, 28 + i * 4, 27 + i);
+        });
+        jewel(40, 45, 7);
         break;
-      case 6:
-        for (const x of [11, 23]) {
-          ball(x, 10, 3, 8);
-          a.oval(pink, x, 10, 1, 6);
+      case 10: // 炉蜥蜴
+        beast();
+        for (let x = 24; x < 62; x += 6) {
+          p.poly(shade, x - 5, 37, x + 2, 10 + x % 13, x + 6, 38);
+          p.poly(soul, x - 2, 36, x + 2, 13 + x % 13, x + 4, 32);
         }
-        body();
-        head(20);
+        p.poly(ink, 3, 45, 18, 32, 31, 34, 43, 43, 16, 55, 3, 53);
+        p.poly(mid, 3, 45, 19, 34, 32, 37, 23, 43);
+        p.poly(base, 4, 51, 28, 45, 18, 52);
+        eye(19, 40);
+        for (let i = 0; i < 5; i++) p.rect(bone, 6 + i * 3, 46 - i, 1, 3);
+        jewel(43, 43, 4);
         break;
-      case 7:
-        for (const x of [8, 26]) {
-          ball(x, 15, 6, 8);
-          ball(x, 26, 5, 5, dark, deep);
-          a.oval(pearl, x, 14, 3, 3);
-          a.oval(gold, x, 26, 2, 2);
-          a.line(ink, x, 4, 17, 16);
-          ball(x, 4, 1, 1, gold, amber);
-        }
-        ball(17, 23, 5, 8, pearl, shadow);
-        face(21, 3);
-        break;
-      case 8:
-        for (const x of [8, 26]) ball(x, 12, 6, 6, pink, dark);
-        body();
-        head(19);
-        break;
-      case 9:
-        sprout();
-        for (const [x, y] of [[10, 13], [23, 13], [7, 22], [27, 22], [12, 28], [22, 28]]) ball(x, y, 5, 4);
-        ball(17, 20, 8, 7, gold, amber);
-        face(20, 4);
-        break;
-      case 10:
-        a.poly(ink, 21, 24, 28, 22, 31, 7, 35, 15, 34, 25, 27, 31, 20, 30);
-        a.poly(amber, 23, 25, 29, 23, 31, 10, 34, 16, 32, 24, 26, 30, 22, 29);
-        a.poly(gold, 26, 26, 32, 16, 32, 22);
-        body();
-        a.poly(ink, 10, 14, 10, 6, 15, 10, 19, 2, 24, 15);
-        a.poly(gold, 11, 14, 12, 9, 15, 12, 19, 5, 22, 14);
-        head();
-        break;
-      case 11:
-        feet();
-        for (const x of [5, 28]) ball(x, 24, 4, 6, dark, deep);
-        a.poly(ink, 7, 15, 12, 7, 23, 7, 28, 15, 27, 30, 9, 30);
-        a.poly(dark, 8, 15, 13, 8, 22, 8, 27, 15, 26, 29, 10, 29);
-        a.poly(main, 8, 15, 14, 8, 21, 8, 19, 23, 10, 28);
-        a.rect(ink, 9, 16, 17, 6);
-        a.rect(gold, 12, 17, 3, 3);
-        a.rect(gold, 20, 17, 3, 3);
-        break;
-      case 12:
-        feet();
-        for (const x of [7, 27]) ball(x, 19, 5, 4);
-        ball(19, 9, 3, 4);
-        ball(17, 21, 10, 11);
-        a.oval(pearl, 17, 25, 8, 6);
-        face(18, 5, false);
-        ball(17, 21, 3, 1, gold, amber);
-        break;
-      case 13:
-        wings(16);
-        ears();
-        ball(17, 22, 6, 8, dark, deep);
-        head();
-        a.rect(snow, 15, 21, 1, 2);
-        a.rect(snow, 19, 21, 1, 2);
-        break;
-      case 14:
-        for (const x of [9, 25]) ball(x, 11, 4, 4, dark, deep);
-        body();
-        head(19);
-        a.rect(ink, 16, 20, 3, 2);
-        break;
-      case 15:
-        for (const x of [5, 29]) ball(x, 28, 4, 2);
-        ball(17, 22, 11, 11);
-        a.oval(pearl, 17, 26, 9, 6);
-        a.oval(light, 14, 14, 4, 1);
-        face(21, 6);
-        a.rect(ink, 16, 21, 3, 2);
-        a.oval(main, 17, 7, 2, 3);
-        a.oval(light, 23, 4, 1, 1);
-        break;
-      case 16:
-        for (const x of [8, 14, 20, 26]) ball(x, x === 8 || x === 26 ? 24 : 26, 2, 5);
-        ball(17, 17, 12, 10);
-        a.oval(light, 13, 11, 5, 2);
-        face(18);
-        break;
-      case 17:
-        feet();
-        ball(21, 23, 11, 9, "#7dbd62", "#407c57");
-        a.line("#e9df71", 18, 15, 27, 26, 2);
-        a.line("#e9df71", 27, 17, 17, 28);
-        ball(12, 21, 9, 7);
-        a.oval(pearl, 12, 25, 7, 2);
-        a.rect(ink, 6, 19, 3, 4);
-        a.rect(ink, 14, 19, 3, 4);
-        a.rect(snow, 14, 19);
-        a.rect(snow, 6, 19);
-        a.rect(ink, 9, 23, 3);
-        break;
-      case 18:
-        a.poly(ink, 19, 20, 33, 10, 31, 20, 34, 30);
-        a.poly(dark, 22, 20, 31, 13, 29, 20, 32, 28);
-        ball(17, 14, 4, 6, gold, amber);
-        ball(14, 21, 11, 9);
-        a.oval(pearl, 14, 25, 9, 4);
-        ball(21, 23, 4, 2, gold, amber);
-        a.oval(ink, 9, 20, 2, 3);
-        a.rect(snow, 8, 18, 2, 2);
-        a.rect(pink, 5, 23, 5, 2);
-        break;
-      case 19:
-        wings(phase >= 2 ? 11 : 19);
+      case 13: // 翼獣
+      case 19: // 星竜
+        wings(phase === 2 ? 5 : 12);
+        p.mirror(() => {
+          p.poly(ink, 39, 29, 25, 44, 28, 61, 19, 73, 33, 71, 40, 57);
+          p.line(mid, 28, 44, 33, 56, 2);
+          if (shape === 19) {
+            claw(27, 74);
+            horn(31, 31, -9, 24);
+          } else {
+            p.poly(base, 27, 38, 20, 13, 36, 28);
+            p.line(bone, 20, 13, 26, 36);
+          }
+        });
+        for (let i = 0; i < 4; i++) plate(40, 61 - i * 6, 8 + i);
+        jewel(40, 50, 5);
+        if (phase >= 2) p.mirror(() => mask(17, phase === 2 ? 43 : 28, 12));
         if (phase === 3) {
-          a.oval(gold, 17, 5, 12, 3);
-          a.oval(pearl, 17, 5, 9, 1);
-          wings(20);
+          p.mirror(() => {
+            for (const x of [4, 10, 16]) p.poly(bone, x, 71, x + 6, 50, x + 13, 52);
+          });
+          p.poly(brass, 25, 8, 35, 15, 40, 1, 45, 15, 55, 8, 49, 22, 31, 22);
+          jewel(40, 12, 5);
         }
-        body();
-        for (const s of [-1, 1]) {
-          a.poly(ink, 17 + 7 * s, 20, 17 + 13 * s, 4, 17 + 2 * s, 12);
-          a.poly(gold, 17 + 7 * s, 17, 17 + 11 * s, 7, 17 + 4 * s, 13);
+        mask(40, 31, shape === 19 ? 14 : 10);
+        break;
+      case 15: // 蛇
+      case 18: // 鰭竜
+        p.oval(ink, 40, 64, 33, 12);
+        p.oval(base, 40, 64, 29, 8);
+        p.oval(ink, 40, 64, 21, 4);
+        for (let i = 0; i < 14; i++) {
+          const x = 42 + Math.round(14 * Math.sin(i / 2));
+          const y = 66 - i * 3;
+          if (shape === 18) p.poly(mid, x, y, x + 19, y - 18, x + 12, y);
+          plate(x, y, 10);
+          p.rect(soul, x - 1, y, 3);
         }
-        head(17);
-        a.poly(phase === 3 ? "#fc5f65" : gold, 17, 7, 20, 12, 17, 16, 14, 12);
+        p.mirror(() => {
+          p.poly(base, 39, 36, 13, 27, 16, 9, 40, 19);
+          p.line(rim, 16, 9, 37, 19);
+          horn(32, 20, -5, 17);
+        });
+        mask(40, 23, 13);
+        jewel(40, 16, 3);
+        break;
+      case 16: // 灯霊
+        for (let i = 0; i < 7; i++) {
+          const x = 16 + 8 * i, y = 75 - (i * 8) % 17;
+          p.line(base, x, 34, x - 4, 52, 2);
+          p.line(brass, x - 4, 52, x, y);
+          jewel(x, y, 3);
+        }
+        p.oval(ink, 40, 32, 24, 18);
+        p.oval(mid, 40, 30, 21, 15);
+        p.oval(shade, 40, 34, 19, 12);
+        p.rect(brass, 16, 32, 48, 2);
+        for (const x of [24, 30, 50, 56]) p.rect(bone, x, 29, 1, 10);
+        horn(40, 20, 0, 16);
+        jewel(40, 31, 9);
+        break;
+      case 17: // 石棺亀
+        p.oval(ink, 47, 50, 29, 18);
+        for (const x of [24, 39, 64]) {
+          p.rect(shade, x - 5, 52, 12, 19);
+          claw(x, 74);
+        }
+        for (const x of [30, 54]) horn(x, 38, 7, 20);
+        for (let i = 0; i < 3; i++) plate(30 + i * 16, 42 + (i === 1 ? -9 : 0), 14);
+        p.poly(shade, 3, 53, 13, 43, 27, 46, 34, 62, 9, 63);
+        p.line(rim, 4, 53, 16, 44, 2);
+        p.line(bone, 8, 58, 21, 60);
+        eye(15, 52);
+        jewel(46, 33, 5);
         break;
     }
-    cache.set(key, a.url());
-    return cache.get(key);
+    if (phase || rank) {
+      p.mirror(() => {
+        for (const [x, y] of [[5, 35], [16, 14], [8, 62]]) {
+          p.rect(soul, x - 2, y, 5);
+          p.rect(ivory, x, y - 3, 1, 7);
+        }
+      });
+    }
+    cache.set(code, p.url());
+    return cache.get(code);
   }
 
   return { icon, monster };
