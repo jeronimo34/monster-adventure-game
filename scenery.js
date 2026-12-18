@@ -400,5 +400,5 @@ const Scenery = (() => {
     return cache.get(key);
   }
 
-  return { sky, island };
+  return { sky, island, themes };
 })();

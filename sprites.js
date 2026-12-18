@@ -78,7 +78,7 @@ const Sprites = (() => {
     bag: '<path fill="#49372c" d="m9 3 7 2 7-2-3 7q9 6 8 14l-4 5H8l-4-5q-1-8 8-14Z"/><path d="M9 9h14m-13 3 12-1m-9 3-4 9m10-8 3 8M8 27h16"/><path fill="url(#g)" d="m16 14 3 6-3 4-3-4Z"/>',
     book: '<path fill="#503332" d="M5 7 25 2l2 22-20 5-2-3Z"/><path d="m9 6 2 19M6 26l20-5M9 28l16-4"/><path fill="url(#g)" d="m17 8 2 4 4 1-4 2-1 5-2-4-4-1 4-3Z"/>',
     scroll: '<path fill="#493f33" d="M8 3h18l2 3-2 4h-4l1 15-3 4H5l-2-4 2-3h3Z"/><path d="M8 9h14l1-5M5 22h12l2 4 3-1m-10-12h7m-7 4h5"/>',
-    relic: '<circle cx="16" cy="17" r="10" stroke-width="2"/><circle cx="16" cy="17" r="7"/><path fill="#6d4720" d="m16 1 6 6-6 6-6-6Zm0 21 3 4-3 5-3-5ZM4 14l3 4-3 4-3-4Zm24 0 3 4-3 4-3-4Z"/><path d="M16 5v4" stroke="#ffeac1" stroke-width="2"/>',
+    fusion: '<circle cx="11" cy="17" r="9" fill="#2d5056"/><circle cx="21" cy="17" r="9" fill="#512e50" fill-opacity=".7"/><path fill="url(#g)" d="m16 2 2 11 6 4-6 3-2 10-2-10-6-3 6-4Z"/>',
     lock: '<path stroke-width="2.4" d="M10 14V9a6 6 0 0 1 12 0v5"/><path fill="#313340" d="M6 14h20v14H6Z"/><path d="M16 20v4" stroke-width="3"/>',
     check: '<path stroke-width="3.2" d="m5 16 7 8L28 7"/>',
     chat: '<path d="M4 5h24v17H16l-8 6v-6H4zm5 7h14M9 16h9" stroke-width="2"/>',
@@ -96,7 +96,6 @@ const Sprites = (() => {
     mark: '<path stroke="#d7aeff" d="M16 2 5 16l11 14 11-14ZM16 2v28M4 8l24 16M4 24 28 8"/><circle cx="16" cy="16" r="5" fill="#7244a7"/>',
     flame: '<path fill="#cf5925" d="M15 2q9 7 6 13l5-5q6 17-10 20Q0 27 7 11l3 6q6-5 5-15Z"/><path fill="#fff2a4" d="M17 15q-12 11 0 13 6-3 0-13Z"/>',
     rage: '<path fill="#973b36" d="M2 5 13 14 16 4l3 10L30 5l-6 17-8 7-8-7Z"/><path d="M7 15l6 4M25 15l-6 4M16 17v8"/>',
-    eye: '<path d="M2 16Q16 0 30 16 16 32 2 16ZM16 2v5M16 30v-5"/><circle cx="16" cy="16" r="6" fill="#619f9c"/><path fill="#0d1826" d="m16 10 2 6-2 6-2-6Z"/>',
     moon: '<path fill="url(#g)" d="M21 3A13 13 0 1 0 29 19 11 11 0 0 1 21 3Z"/><path d="M22 6v9m-4-5h8"/>',
     bell: '<path fill="#58422d" d="M4 24q4-4 4-10a8 8 0 0 1 16 0q0 6 4 10Z"/><path d="M15 5V2h2v3M7 20h18m-13-9 1-1M13 27q3 5 6 0" stroke-width="2"/>',
   };
@@ -126,11 +125,10 @@ const Sprites = (() => {
     const code = `${key}-${rank}`;
     if (cache.has(code)) return cache.get(code);
     const p = new PixelArt(80, 80);
-    const shape = (id - 1) % 20;
-    const area = Math.floor((id - 1) / 20);
+    const { shape, area, exclusive } = Game.species(id);
     const [shade, base, mid, rim, glow] = palettes[phase > 1 ? (phase === 2 ? 1 : 2) : area];
     const ink = "#090d17", ivory = "#fff1bf", bone = "#beac89", brass = "#c28749";
-    const soul = rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : glow;
+    const soul = exclusive ? "#87fff1" : rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : glow;
 
     function jewel(x, y, r) {
       p.poly(ink, x, y - r - 2, x + r, y, x, y + r + 2, x - r, y);
@@ -245,6 +243,7 @@ const Sprites = (() => {
         p.rect(metal, 40 + Math.cos(theta) * r, 34 + Math.sin(theta) * r, 1, i % 10 ? 1 : 3);
       }
     }
+    if (exclusive && shape !== 19) wings(7);
     switch (shape) {
       case 0: // 狼
       case 6: // 山猫
@@ -490,6 +489,14 @@ const Sprites = (() => {
         eye(15, 52);
         jewel(46, 33, 5);
         break;
+    }
+    if (exclusive) {
+      p.mirror(() => {
+        horn(27, 24, -13, 20);
+        jewel(15, 12, 4);
+        if (shape === 19) mask(15, 42, 12);
+      });
+      jewel(40, 10, 6);
     }
     if (phase || rank) {
       p.mirror(() => {

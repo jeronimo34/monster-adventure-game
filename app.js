@@ -7,7 +7,7 @@ const speech = document.getElementById("speech");
 const sentence = document.getElementById("sentence");
 const phrase = document.getElementById("phrase");
 const notice = document.getElementById("notice");
-const storageKey = "monster-adventure-game:2";
+const storageKey = "monster-adventure-game:3";
 let saveIssue = "";
 let noticeTimer;
 
@@ -35,9 +35,10 @@ function load() {
 }
 
 let state = load();
-const region = () => Game.regions[state.area];
+const here = () => Game.here(state);
+const region = () => Game.regions[here().area];
 const chapter = () => Game.progress(state);
-const finalArea = () => state.area === Game.regions.length - 1;
+const finalArea = () => here().area === Game.regions.length - 1;
 
 function save() {
   if (saveIssue) return;
@@ -75,7 +76,7 @@ document.addEventListener("error", e => {
   if (e.target instanceof HTMLImageElement) notify("画像を読み込めません。素材の設定を確認してください。");
 }, true);
 
-function say(who, lines, done, drop = "") {
+function say(who, lines, done) {
   let i = 0, timer;
   document.getElementById("speaker").textContent = who;
   const reveal = () => {
@@ -85,9 +86,7 @@ function say(who, lines, done, drop = "") {
   };
   const type = () => {
     speech.classList.remove("ready");
-    const reward = i === 0 ? drop : "";
-    sentence.setAttribute("aria-label", `${lines[i]} ${reward}`);
-    document.getElementById("drop").textContent = reward;
+    sentence.setAttribute("aria-label", lines[i]);
     phrase.textContent = "";
     if (state.instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       reveal();
@@ -115,17 +114,20 @@ function say(who, lines, done, drop = "") {
 
 const image = (src, cls = "") => `<img src="${src}" class="${cls}" alt="" draggable="false">`;
 const icon = name => image(Sprites.icon(name), `icon ${name}`);
-const pet = (id, cls = "", phase = 0, rank = state.friends[id]?.rank || 0) =>
-  image(Sprites.monster(id, phase, rank), `pet rank-${rank} ${cls}`);
+function pet(id, cls = "", phase = 0, rank = state.friends[id]?.rank || 0) {
+  const shape = Game.species(id).shape;
+  const idle = [1, 4, 7, 12, 13, 16].includes(shape) ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
+  return image(Sprites.monster(id, phase, rank), `pet ${idle} rank-${rank} ${cls}`);
+}
 const land = (area, node) => image(Scenery.island(area, node), "land");
 const wallet = () => `<span class="currency">${icon("coin")}${state.gold}<small>G</small></span>`;
 const stones = () => `<span class="currency">${icon("stone")}${state.stone}</span>`;
 const pad = n => String(n).padStart(2, "0");
 
-function status(unit, total = Game.maxHp(unit)) {
+function status(unit, total = Game.maxHp(unit), phase = 0) {
   const hp = unit.hp / total;
   return `<span class="stats">
-    <span class="stat-line"><b class="rank-${unit.rank}">${Game.species(unit.id).name}</b><span class="level">Lv.${unit.level}</span></span>
+    <span class="stat-line"><b class="rank-${unit.rank}">${Game.species(unit.id).name}</b><span class="power">戦力 ${Game.strength(unit, phase)}</span></span>
     <span class="meter"><span class="hp">HP</span>
       <span class="gauge"><span class="${hp > 0.5 ? "high" : hp > 0.25 ? "half" : "low"}" style="width:${hp * 100}%"></span></span>
       <span class="numbers">${unit.hp}<small> / ${total}</small></span>
@@ -138,43 +140,59 @@ function questReady() {
   return chapter().quest === "active" && chapter()[q.stat] >= q.count;
 }
 
-function mapNode(name, node) {
-  const current = state.node === node;
-  const unlocked = Game.reachable(state, node);
-  const visited = chapter().visited.includes(node);
-  const wild = !!region().encounters[node];
+function mapNode({ id, area, node, name }) {
+  const current = state.point === id;
+  const unlocked = Game.reachable(state, id);
+  const visited = state.visited.includes(id);
+  const wild = !!Game.regions[area].encounters[node];
   const mark = current ? "" : visited ? "check" : node === 6 ? "crown" : !unlocked ? "lock" : "";
   const description = current ? "現在地" : !unlocked ? "未開通" : visited ? "踏破済み" : wild ? "未探索" :
-    Game.seals[node] ? "封印" : node === 6 ? "領主" : "回復";
-  return `<button class="node ${current ? "current" : ""} ${unlocked ? "" : "locked"} ${wild ? "wild" : ""}"
-    data-do="visit" data-id="${node}" aria-label="${name}（${description}）">
-    ${land(state.area, node)}
-    ${current ? '<span class="pointer"></span>' : ""}
+    Game.seals[node] ? "封印" : node === 6 ? "領主" : node === 0 ? "町" : "回復";
+  return `<button class="node ${current ? "current" : ""} ${unlocked ? "" : "locked"}"
+    data-do="visit" data-id="${id}" aria-label="${name}（${description}）">
+    ${land(area, node)}
+    ${current ? `<span class="pointer"></span>${pet(Game.lead(state).id, "traveler")}` : ""}
     ${wild && !visited ? '<span class="mystery" aria-hidden="true">?</span>' : ""}
     <span class="place">${mark ? icon(mark) : ""}${name}</span>
   </button>`;
 }
 
 function mapScreen() {
+  const old = document.getElementById("atlas");
+  const scroll = old && Number(old.dataset.point) === state.point ? old.scrollTop : null;
   const leader = Game.lead(state);
-  const menus = [["party", "paw", "仲間"], ["bag", "bag", "道具"], ["relics", "relic", "遺物"],
+  const menus = [["party", "paw", "仲間"], ["bag", "bag", "道具"], ["home", "bell", "町"],
     ["dex", "book", "図鑑"], ["quest", "scroll", "依頼"]];
+  const bells = Game.regions.filter(r => state.visited.includes(r.start + 6)).length;
   screenRoot.innerHTML = `
     <header class="hud">
-      <button class="region night" data-do="regions">
+      <button class="region night" data-do="center" aria-label="地図を現在地に戻す">
         ${icon("compass")}
-        <span><small>領域 ${pad(state.area + 1)}　踏破 ${chapter().visited.length} / ${region().places.length}</small><b>${region().name}</b></span>
-        <span class="down"></span>
+        <span><small>鐘 ${bells} / ${Game.regions.length}　踏破 ${state.visited.length} / ${Game.points.length}</small><b>${region().name}</b></span>
       </button>
       <div class="tools">
         <button class="resources night" data-do="bag">${wallet()}${stones()}</button>
         <button class="settings night" data-do="settings" aria-label="設定">${icon("gear")}</button>
       </div>
     </header>
-    <section id="atlas" aria-label="王国の地図">
-      <svg id="routes" aria-hidden="true"></svg>
-      ${region().places.map(mapNode).join("")}
+    <section id="atlas" data-point="${state.point}" aria-label="王国の地図・上にスクロール" tabindex="0">
+      <div id="world">
+        ${Game.regions.map((r, area) => `<div class="biome" style="--mist:${Scenery.themes[area].light}"></div>`).join("")}
+        <svg id="routes" aria-hidden="true"></svg>
+        ${Game.regions.map((r, area) => {
+          const open = Game.reachable(state, r.start);
+          return `<div class="gate ${open ? "open" : ""}">
+            ${icon(!area ? "compass" : open ? "bell" : "lock")}
+            ${!area ? "金の道をたどろう　↑ 上へスクロール" : `${r.name}へ　${open ? "開通" : "領主を倒すと開通"}`}
+          </div>`;
+        }).join("")}
+        ${Game.points.map(mapNode).join("")}
+      </div>
     </section>
+    <div class="trail" aria-label="地図を見渡す">
+      ${Game.regions.map((r, area) => `<button class="${area === here().area ? "current" : ""} ${Game.reachable(state, r.start) ? "open" : ""}"
+        data-do="look" data-id="${r.start}" aria-label="地図を${r.name}までスクロール"><span>${pad(area + 1)}　${r.name}</span></button>`).reverse().join("")}
+    </div>
     <footer class="dock">
       <button class="partner night" data-do="party">
         <span class="portrait">${pet(leader.id)}</span>${status(leader)}
@@ -184,35 +202,54 @@ function mapScreen() {
           ${action === "quest" && questReady() ? '<i class="badge">!</i>' : ""}</button>`).join("")}
       </nav>
     </footer>`;
-  layoutMap();
+  layoutMap(scroll);
 }
 
-function layoutMap() {
+function centerMap(id = state.point, smooth = true) {
+  const map = document.getElementById("atlas");
+  const point = map.querySelector(`.node[data-id="${id}"]`);
+  map.scrollTo({ top: point.offsetTop - map.clientHeight * 0.62,
+    behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
+}
+
+function layoutMap(scroll = null) {
   const map = document.getElementById("atlas");
   if (!map) return;
-  const w = map.clientWidth, h = map.clientHeight;
-  const tall = w < h * 1.14;
-  const base = tall ? Math.min(w * 0.306, h * 0.185) : Math.min(w * 0.141, h * 0.32);
-  const positions = tall ?
-    [[50, 91], [26, 75], [74, 75], [50, 59], [34, 25], [66, 25], [50, 9],
-      [16, 58], [84, 40], [16, 40], [16, 12], [50, 41], [84, 58], [84, 12]] :
-    [[9.8, 53], [21, 30], [21, 75], [35, 53], [77, 30], [77, 74], [90.2, 52],
-      [32, 12], [50, 87], [50, 13], [66, 11], [54, 51], [32, 89], [66, 88]];
-  const centers = positions.map(([x, y]) => [w * x / 100, h * y / 100]);
+  const world = document.getElementById("world");
+  const w = world.clientWidth;
+  const base = Math.min(182, w * 0.27, Math.max(108, map.clientHeight * 0.24));
+  const row = Math.max(90, base * 0.93);
+  const lane = Math.min(w * 0.326, base * 2);
+  const height = row * 7 * Game.regions.length;
+  world.style.height = `${height}px`;
+  const positions = [[0, 0], [-0.73, 1], [0.73, 1], [0, 2], [-0.55, 4], [0.55, 4], [0, 5],
+    [-1, 2], [1, 3], [-1, 3], [-1, 5], [0, 3], [1, 2], [1, 5]];
+  const centers = Game.points.map(({ area, node }) => {
+    const [x, y] = positions[node];
+    return [w / 2 + lane * x, height - row * (1.1 + area * 7 + y)];
+  });
+  map.querySelectorAll(".biome").forEach((el, i) => {
+    el.style.height = `${row * 7}px`;
+    el.style.bottom = `${i * row * 7}px`;
+  });
+  map.querySelectorAll(".gate").forEach((el, i) => {
+    el.style.top = `${centers[Game.regions[i].start][1] + row * (i ? 0.95 : 0.75)}px`;
+  });
   map.querySelectorAll(".node").forEach((el, i) => {
     const [x, y] = centers[i];
+    const { node } = Game.points[i];
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
-    const scale = i === 0 || i === 6 ? (tall ? 1.18 : 1.32) : Game.seals[i] ? 0.92 : 1;
+    const scale = node === 0 || node === 6 ? 1.12 : Game.seals[node] ? 0.92 : 1;
     el.style.width = `${base * scale}px`;
   });
   const dot = Math.max(2, Math.min(4, base / 43));
   document.getElementById("routes").innerHTML = Game.paths.map(([a, b]) => {
     const [x1, y1] = centers[a], [x2, y2] = centers[b];
-    const open = chapter().visited.some(i => i === a || i === b);
+    const open = state.visited.includes(a) || state.visited.includes(b);
     const bend = ((a + b) % 3 === 0 ? -1 : 1) * base * 0.14;
-    const mx = (x1 + x2) / 2 + (tall ? bend : 0);
-    const my = (y1 + y2) / 2 + (tall ? 0 : bend);
+    const mx = (x1 + x2) / 2 + bend;
+    const my = (y1 + y2) / 2;
     const d = `M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}`;
     return `<g stroke-linecap="round" fill="none" class="${open ? "lit" : ""}">
       <path d="${d}" stroke-width="${dot + 2}" stroke="#050911b0"/>
@@ -220,6 +257,8 @@ function layoutMap() {
         stroke="${open ? "#ffdd91" : "#9ba9b5"}"/>
     </g>`;
   }).join("");
+  if (scroll === null) centerMap(state.point, false);
+  else map.scrollTop = scroll;
 }
 
 function closePanel() {
@@ -245,39 +284,28 @@ function sheet(title, content, { back, town = false, style = "" } = {}) {
 panel.addEventListener("click", e => { if (e.target === panel) closePanel(); });
 panel.addEventListener("close", syncMusic);
 
-function areas() {
-  sheet("領域を移動", Game.regions.map((r, i) => {
-    const unlocked = Game.available(state, i);
-    const cleared = state.journey[i].visited.includes(6);
-    return `<button class="list-row" data-do="area" data-id="${i}" ${unlocked ? "" : "disabled"}>
-      ${land(i, 0)}<span class="grow"><small>領域 ${pad(i + 1)} ・ 踏破 ${state.journey[i].visited.length} / ${r.places.length}</small>${r.name}</span>
-      ${i === state.area ? '<small class="tag">現在地</small>' : ""}
-      ${icon(!unlocked ? "lock" : cleared ? "check" : "compass")}
-    </button>`;
-  }).join(""));
-}
-
-function travel(area) {
-  if (area !== state.area && !Game.changeArea(state, area)) {
-    notify("今の領域の主を倒そう。");
-    return;
-  }
-  closePanel();
-  render();
+function keeper() {
+  const revealed = Game.allQuestsDone(state);
+  return `<span class="io ${revealed ? "revealed" : ""}" role="img" aria-label="${revealed ? "メガネを外した" : "ぐるぐる丸メガネの"}イオ">
+    <span class="lantern"></span><span class="glint"></span>
+  </span>`;
 }
 
 function town() {
-  const doors = [["people", "chat", "話を聞く"], ["shop", "bag", "ショップ"], ["rest", "heart", "回復する"], ["townQuest", "scroll", "依頼"]];
-  const cleared = chapter().visited.includes(6);
+  const doors = [["rest", "heart", "回復する"], ["fusion", "fusion", "魔物合成"],
+    ["people", "chat", "町の人たち"], ["shop", "bag", "ショップ"]];
   sheet(region().places[0], `
-    <div class="town-picture">${land(state.area, 0)}</div>
+    <button class="town-picture" data-do="townQuest">
+      ${land(here().area, 0)}${keeper()}
+      <span class="keeper-name"><small>灯織り</small>イオ
+        <span class="talk">${icon("chat")}話す${questReady() ? '<i class="badge">!</i>' : ""}</span>
+      </span>
+    </button>
     <div class="grid">
-      ${doors.map(([action, art, label]) => `<button class="tile" data-do="${action}">${icon(art)}${label}
-        ${action === "townQuest" && questReady() ? '<i class="badge">!</i>' : ""}</button>`).join("")}
+      ${doors.map(([action, art, label]) => `<button class="tile" data-do="${action}">${icon(art)}${label}</button>`).join("")}
     </div>
-    <button class="wide tile accent" data-do="visit" data-id="6">
-      ${icon("crown")}${cleared ? (finalArea() ? "夜明け" : "次の領域へ") : "領主に挑む"} <small>${region().places[6]}</small>
-      ${Game.reachable(state, 6) ? "" : icon("lock")}
+    <button class="wide tile accent" data-do="townQuest">${icon("scroll")}イオの依頼
+      <small>${chapter().quest === "done" ? "達成済み" : questReady() ? "報告する" : region().quest.title}</small>
     </button>`, { town: true, style: "town" });
 }
 
@@ -307,12 +335,42 @@ function questSheet(inTown) {
     action = "visit";
     label = `${region().places[0]}へ`;
   } else if (questReady()) label = "報酬を受け取る";
-  sheet("町の依頼", `<div class="quest">
-    ${icon("scroll")}<h3>${q.title}</h3><p>${q.goal}　${Math.min(chapter()[q.stat], q.count)} / ${q.count}</p>
+  const message = Game.allQuestsDone(state) ? "ふふ、もうメガネはいりません。あなたが灯した世界を、この目で見たいから。" :
+    done ? "ここの灯は、もう消えません。ほかの町でも私の灯を探してくださいね。" :
+    questReady() ? "あなたの足音、ずっと待っていました。さあ、灯をひとつ戻しましょう。" :
+    status === "active" ? "強い相手には、新しい仲間を。町でふたつの命を紡ぐこともできますよ。" :
+    "私はイオ。五つの町を巡り、消えた灯を織り直しています。少し、お力を貸してくれませんか。";
+  sheet("灯織り イオ", `<div class="quest">
+    ${inTown ? `<div class="request">${keeper()}<p>${message}</p></div>` : ""}
+    <div class="lights">${Game.regions.map((r, i) => `<span class="${state.journey[i].quest === "done" ? "lit" : ""}">
+      ${icon("flame")}${r.places[0]}</span>`).join("")}</div>
+    <h3>${q.title}</h3><p>${q.goal}　${Math.min(chapter()[q.stat], q.count)} / ${q.count}</p>
     <div class="reward">報酬 ${icon("coin")}150 G ${icon("stone")}× 3</div>
-    <button class="tile wide accent" data-do="${action}" data-id="0"
+    <button class="tile wide accent" data-do="${action}" data-id="${region().start}"
       ${done || (status === "active" && !questReady()) ? "disabled" : ""}>${label}</button>
+    ${inTown ? "" : '<button class="plain" data-do="home">町でイオに会う</button>'}
   </div>`, { back: inTown ? "town" : null, town: inTown });
+}
+
+function fusion() {
+  const cards = Game.recipes.filter(r => state.visited.includes(Game.regions[Game.species(r.child).area].start))
+    .sort((a, b) => Game.species(b.child).area - Game.species(a.child).area)
+    .map(({ parents, child }) => {
+      const result = Game.species(child);
+      const owned = !!state.friends[child];
+      const ready = parents.every(id => state.friends[id]);
+      const pair = parents.map(id => `<span class="${state.friends[id] ? "" : "missing"}">
+        ${pet(id)}${Game.species(id).name}<small>${state.friends[id] ? "仲間" : "未加入"}</small>
+      </span>`).join("<b>＋</b>");
+      return `<div class="recipe">
+        <div class="pair">${pair}<b>→</b><span>${pet(child)}${result.name}<small>戦力 ${result.power}</small></span></div>
+        <button class="tile wide ${ready && !owned ? "accent" : ""}" data-do="fuse" data-id="${child}" ${!ready || owned ? "disabled" : ""}>
+          ${result.exclusive ? '<small class="exclusive">合成限定</small>' : ""}${owned ? "加入済み" : ready ? "合成する" : "仲間が足りない"}
+        </button>
+      </div>`;
+    });
+  sheet("魔物合成", `<p class="note">親の２体は残ります。生まれるのは各種１体です。</p>${cards.join("")}`,
+    { back: "town", town: true });
 }
 
 function bag() {
@@ -321,20 +379,6 @@ function bag() {
       ${icon(key)}<span class="grow">${item.name} × ${state[key]}<small>${item.info}</small></span>
       ${key === "potion" ? `<button class="tile compact" data-do="medicine" ${state.potion ? "" : "disabled"}>使う</button>` : ""}
     </div>`).join("")}`);
-}
-
-function relics() {
-  sheet("遺物", `<p class="note">戦闘で入手。ひとつだけ装備できる。</p>` +
-    Object.entries(Game.relics).map(([key, item]) => {
-      const tier = state.relics[key];
-      const equipped = state.equipped === key;
-      return `<button class="list-row ${equipped ? "equipped" : ""}" data-do="equip" data-id="${key}"
-        aria-pressed="${equipped}" ${tier ? "" : "disabled"}>
-        ${icon(item.icon)}<span class="grow">${item.name} <span class="stars">${"★".repeat(tier || 0)}</span>
-          <small>${item.effect}${item.step * (tier || 1)}%</small></span>
-        <span class="tag">${equipped ? "装備中" : tier ? "装備" : "未入手"}</span>
-      </button>`;
-    }).join(""));
 }
 
 function party(mode = "leader") {
@@ -348,7 +392,8 @@ function party(mode = "leader") {
       <button class="list-row party-row" data-do="${mode}" data-id="${id}" ${disabled ? "disabled" : ""}>
         ${pet(id)}
         <span class="grow">${status(unit)}
-          <small>${Game.artsOf(id).map(move => Game.arts[move].name).join(" ・ ")}　${unit.level === Game.maxLevel ? "Lv.MAX" : `EXP ${unit.xp}/10`}</small>
+          <small>${Game.artsOf(id).map(move => Game.arts[move].name).join(" ・ ")}</small>
+          ${Game.species(id).exclusive ? '<small class="exclusive">合成限定</small>' : ""}
           ${unit.rank ? `<small class="rank-${unit.rank}">${Game.ranks[unit.rank]}</small>` : ""}
         </span>
         <span class="tag">${heal ? "使う" : !i ? "先頭" : swap ? "交代" : "先頭に"}</span>
@@ -360,12 +405,12 @@ function party(mode = "leader") {
 let dexPage = 0;
 function dex(page) {
   dexPage = page;
-  const entries = Game.monsters.slice(page * 20, (page + 1) * 20).map(({ id, name }) => {
+  const entries = Game.monsters.filter(m => m.area === page).map(({ id, name, exclusive }) => {
     const owned = Boolean(state.friends[id]);
     const seen = state.seen.includes(id);
     return `<button class="entry" data-do="species" data-id="${id}">
       <small>${String(id).padStart(3, "0")}</small>${owned ? icon("check") : ""}
-      ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : "未発見"}</span>
+      ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : exclusive ? "合成限定" : "未発見"}</span>
     </button>`;
   });
   sheet(`図鑑　${Object.keys(state.friends).length} / ${Game.monsters.length}`, `
@@ -377,25 +422,27 @@ function dex(page) {
 }
 
 function details(id) {
-  const { name } = Game.species(id);
+  const { name, exclusive, power } = Game.species(id);
   const seen = state.seen.includes(id);
   const home = Game.regions[dexPage];
   const title = `No.${String(id).padStart(3, "0")}　${seen ? name : "未発見"}`;
   if (!seen) {
-    sheet(title, '<div class="summary"><span class="unknown">?</span>まだ出会っていない魔物</div>', { back: "backDex" });
+    sheet(title, `<div class="summary"><span class="unknown">?</span>${exclusive ? "町の魔物合成でのみ生まれる魔物" : "まだ出会っていない魔物"}</div>`, { back: "backDex" });
     return;
   }
   const habitats = [];
-  for (const node of state.journey[dexPage].visited) {
+  for (const point of state.visited) {
+    const { node, area } = Game.points[point];
+    if (area !== dexPage) continue;
     const entry = home.encounters[node]?.find(e => e.id === id);
     if (entry) habitats.push(`${home.places[node]}　${entry.weight}%`);
   }
   const unit = state.friends[id];
   sheet(title, `<div class="summary">${pet(id)}
-    <h3>${unit ? `<span class="rank-${unit.rank}">${Game.ranks[unit.rank]} ・ 仲間</span>` : "発見済み"}</h3>
+    <h3>${unit ? `<span class="rank-${unit.rank}">${Game.ranks[unit.rank]} ・ 仲間</span>` : "発見済み"}　戦力 ${unit ? Game.strength(unit) : power}</h3>
     ${Game.artsOf(id).map(key => `<p>${Game.arts[key].name}　${Game.arts[key].hint}</p>`).join("")}
-    <h3>踏破した生息地</h3>
-    ${habitats.map(place => `<p>${place}</p>`).join("") || "記録なし"}
+    ${exclusive ? '<h3 class="exclusive">合成限定</h3>' :
+      `<h3>踏破した生息地</h3>${habitats.map(place => `<p>${place}</p>`).join("") || "記録なし"}`}
   </div>`, { back: "backDex" });
 }
 
@@ -417,11 +464,12 @@ function ending() {
   </div>`);
 }
 
-function puzzle(node, taps = [], retry = false) {
+function puzzle(id, taps = [], retry = false) {
+  const { area, node, name } = Game.points[id];
   const stone = node === 9;
-  const lights = Game.candles(state.area, taps);
+  const lights = Game.candles(area, taps);
   const hint = stone ? "碑文の順に刻印を押せ" : "三つの燭台をすべて灯せ";
-  const clue = stone ? region().inscription : "触れた火と、その両隣の火が反転する。";
+  const clue = stone ? Game.regions[area].inscription : "触れた火と、その両隣の火が反転する。";
   const symbols = Game.runes.map((name, i) => {
     const active = stone ? taps.includes(i) : !!(lights & (1 << i));
     const label = stone ? name : ["左", "中央", "右"][i];
@@ -431,26 +479,26 @@ function puzzle(node, taps = [], retry = false) {
       ${label}${stone ? "" : active ? "・点灯" : "・消灯"}
     </button>`;
   });
-  sheet(region().places[node], `<div class="riddle">
-    ${land(state.area, node)}
+  sheet(name, `<div class="riddle">
+    ${land(area, node)}
     <p>${clue}</p>
     <h3>${hint}</h3>
     <div class="switches">${symbols.join("")}</div>
     <p role="status">${retry ? "刻印が消えた。もう一度。" : stone ?
       Game.runes.map((_, i) => Game.runes[taps[i]] || "◇").join("　·　") : `点灯　${taps.length} 手目`}</p>
-    <button class="plain" data-do="visit" data-id="${node}">やり直す</button>
+    <button class="plain" data-do="visit" data-id="${id}">やり直す</button>
   </div>`);
   for (const button of panel.querySelectorAll("[data-press]")) {
     button.onclick = () => {
       const attempt = [...taps, Number(button.dataset.press)];
-      if (Game.unseal(state, node, attempt)) {
+      if (Game.unseal(state, id, attempt)) {
         closePanel();
         render();
         say("封印解除", [`${region().places[Game.seals[node]]}への道が開いた。星の石を２つ得た。`]);
       } else if (stone && attempt.length === 3) {
-        puzzle(node, [], true);
+        puzzle(id, [], true);
       } else {
-        puzzle(node, attempt);
+        puzzle(id, attempt);
       }
     };
   }
@@ -460,7 +508,7 @@ function puzzle(node, taps = [], retry = false) {
 function nextStop(node) {
   const queue = [node];
   for (const stop of queue) {
-    if (Game.reachable(state, stop)) return region().places[stop];
+    if (Game.reachable(state, stop)) return Game.points[stop].name;
     for (const [a, b] of Game.paths) {
       if (a === stop && !queue.includes(b)) queue.push(b);
       if (b === stop && !queue.includes(a)) queue.push(a);
@@ -469,18 +517,19 @@ function nextStop(node) {
   throw new Error(`地点 ${node} に続く道がありません`);
 }
 
-function visit(node) {
-  if (!Game.reachable(state, node)) {
-    say("霧に閉ざされた道", [`先に「${nextStop(node)}」を踏破しよう。`]);
+function visit(id) {
+  if (!Game.reachable(state, id)) {
+    say("霧に閉ざされた道", [`先に「${nextStop(id)}」を踏破しよう。領主を倒すと、北の町への道が開く。`]);
     return;
   }
-  const first = !chapter().visited.includes(node);
+  const { node } = Game.points[id];
+  const first = !state.visited.includes(id);
   if (Game.seals[node] && first) {
-    puzzle(node);
+    puzzle(id);
     return;
   }
   closePanel();
-  if (!Game.visit(state, node)) return notify("今は移動できない。");
+  if (!Game.visit(state, id)) return notify("今は移動できない。");
   render();
   if (node === 0) town();
   if (Game.seals[node]) notify(`${region().places[Game.seals[node]]}への封印は解かれている。`);
@@ -491,113 +540,50 @@ function visit(node) {
   if (node === 6) {
     if (first) say(Game.species(region().boss).name, [region().greeting]);
     else if (finalArea()) ending();
-    else travel(state.area + 1);
+    else notify(`北の道から「${Game.regions[here().area + 1].places[0]}」へ進める。`);
   }
 }
 
-function command(move, art, label, sub = "", disabled = false, highlight = false) {
-  return `<button class="tile ${highlight ? "accent" : ""}" data-do="move" data-id="${move}" ${disabled ? "disabled" : ""}>
-    ${icon(art)}<span>${label}${sub ? `<small>${sub}</small>` : ""}</span>
-  </button>`;
-}
-
-function artCommand(move) {
-  const art = Game.arts[move];
-  const turns = Game.cooldown(state.battle, move);
-  const full = move === "prayer" && Game.ratio(Game.lead(state)) === 1;
-  const symbol = move === "prayer" ? "moon" : move === "ward" ? "shield" : move;
-  return command(move, symbol, art.name, turns ? `あと${turns}ターン` : art.hint, turns > 0 || full);
-}
-
-function battleScreen(message = "") {
-  const b = state.battle, hero = Game.lead(state);
-  const boss = b.phase > 0, danger = Game.charged(b);
-  const name = Game.species(b.foe.id).name;
-  const rate = Game.catchRate(b);
-  const canCatch = rate > 0 && state.stone > 0;
-  const type = boss ? (finalArea() ? `第${b.phase}形態` : "領主") : b.foe.rank ? Game.ranks[b.foe.rank] : "野生";
-  const stage = image(Scenery.island(state.area, b.node, true), "platform");
-  const intro = boss ? `${name}が立ちはだかった。` : `${type}の${name}が霧から現れた。`;
-  screenRoot.innerHTML = `<section class="battle">
-    <header class="battle-title night">${icon(boss ? "crown" : "paw")}${region().places[b.node]}<small class="rank-${b.foe.rank}">${type}</small></header>
-    <div class="field">
-      <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}</div>
-      <div class="battle-stats foe-stats night">${status(b.foe, b.total)}
-        <span class="effects">${danger ? '<span class="warning">大技の予兆</span>' : ""}
-          ${b.marked ? "<span>呪印 ×2</span>" : ""}${b.burn ? `<span>燃焼 ${b.burn}</span>` : ""}
-        </span>
-      </div>
-      <div class="actor ally">${stage}${pet(hero.id, "fighter")}</div>
-      <div class="battle-stats ally-stats night">${status(hero)}
-        ${state.party.length > 1 ? `<span class="team">${state.party.map(id => pet(id, state.friends[id].hp ? "" : "tired")).join("")}</span>` : ""}
-      </div>
-    </div>
-    <div class="combat">
-      <p role="status">${message || intro}</p>
-      <div class="commands">
-        ${command("attack", "spark", "攻撃")}
-        ${Game.artsOf(hero.id).map(artCommand).join("")}
-        ${boss ? command("burst", "star", "星蝕", `${b.charge} / 2`, b.charge < 2, b.charge === 2) :
-          command("soft", "wing", "手加減", "HP１を残す")}
-        ${boss ? command("guard", "shield", "防御", "", false, danger) :
-          command("catch", "stone", "捕獲", !state.stone ? "石がない" : rate ? `${rate}% · ×${state.stone}` : "HP 半分以下", !canCatch, canCatch)}
-        ${command("potion", "potion", "霊薬", `× ${state.potion}`, !state.potion || Game.ratio(hero) === 1)}
-        ${command("swap", "paw", "交代", "", !state.party.slice(1).some(id => state.friends[id].hp))}
-        ${command("flee", "flag", "撤退")}
-      </div>
-    </div>
-  </section>`;
-}
-
-function move(action, id) {
-  if (action === "swap" && !id) {
-    party("swap");
-    return;
-  }
-  const result = Game.act(state, action, id);
-  if (result.event === "blocked") {
-    notify(result.text);
-    return;
-  }
-  closePanel();
-  render(result.text);
+function battleResult(result) {
+  render();
   switch (result.event) {
-    case "clear":
-      say("領主撃破", [result.text, region().farewell], () => finalArea() ? ending() : travel(state.area + 1), result.drop);
-      break;
-    case "phase": say(region().places[6], [result.text]); break;
-    case "win": say("勝利", [result.text], null, result.drop); break;
-    case "caught": say("捕獲成功", [result.text], null, result.drop); break;
-    case "lost": say(region().places[0], [result.text]); break;
-    case "flee": notify(result.text); break;
-    case "turn": {
-      const actor = document.querySelector(".foe .fighter");
-      if (Game.arts[action]?.power || ["attack", "burst", "soft"].includes(action)) actor.classList.add("hit");
+    case "clear": {
+      const lines = [result.text, region().farewell];
+      if (!finalArea()) lines.push(`北への道が開いた。「${Game.regions[here().area + 1].places[0]}」まで金の道をたどろう。`);
+      say("領主撃破", lines, finalArea() ? ending : null);
       break;
     }
+    case "phase": say(region().places[6], [result.text]); break;
+    case "win": say("勝利", [result.text]); break;
+    case "caught": say("捕獲成功", [result.text]); break;
+    case "lost": say(region().places[0], [result.text]); break;
+    case "flee": notify(result.text); break;
   }
 }
 
 let drawnArea;
-function render(message) {
+function render() {
   notice.hidden = true;
   save();
-  if (drawnArea !== state.area) {
-    Scenery.sky(sky, state.area);
-    drawnArea = state.area;
+  if (drawnArea !== here().area) {
+    drawnArea = here().area;
+    Scenery.sky(sky, drawnArea);
   }
-  if (state.battle) battleScreen(message);
+  if (state.battle) battleScreen();
   else mapScreen();
   syncMusic();
 }
 
 const actions = {
-  close: closePanel, settings, regions: areas, area: travel, visit, town, people, shop, bag, relics,
-  party: () => party(), move, swap: id => move("swap", id),
-  equip: key => {
-    if (!Game.equip(state, key)) return notify("今は装備できない。");
-    save();
-    relics();
+  close: closePanel, settings, center: centerMap, look: centerMap, visit, town, people, shop, bag, fusion,
+  home: () => visit(region().start),
+  party: () => party(), swap: id => battleCommand("swap", id),
+  fuse: id => {
+    if (!Game.fuse(state, id)) return notify("親になる魔物と加入状況を確認しよう。");
+    render();
+    sheet("新しい命", `<div class="summary birth">${pet(id)}<h3>${Game.species(id).name}が生まれた！</h3>
+      <p>戦力 ${Game.strength(state.friends[id])}　${Game.artsOf(id).map(m => Game.arts[m].name).join(" ・ ")}</p>
+      <button class="wide tile accent" data-do="party">仲間を編成する</button></div>`, { back: "fusion", town: true });
   },
   talk: id => {
     const [name, ...lines] = region().villagers[id];
@@ -614,13 +600,15 @@ const actions = {
     shop();
     notify(`${Game.items[item].name}を買った！`);
   },
-  quest: () => questSheet(state.node === 0),
+  quest: () => questSheet(here().node === 0),
   townQuest: () => questSheet(true),
   takeQuest: () => {
     if (!Game.quest(state)) return notify("依頼の条件を確認しよう。");
     render();
     questSheet(true);
-    notify(chapter().quest === "done" ? "報酬を受け取った！" : "依頼を受けた！");
+    if (Game.allQuestsDone(state)) {
+      say("灯織り イオ", ["五つの灯が、ひとつの糸になりました。最後の報酬と、私からのお願いをもうひとつ。", "……このメガネを外した私の顔、覚えていてくれますか。"]);
+    } else notify(chapter().quest === "done" ? "報酬を受け取った！" : "イオの依頼を受けた！");
   },
   medicine: id => {
     if (id) {
@@ -635,7 +623,7 @@ const actions = {
     render();
     party();
   },
-  dex: () => dex(state.area),
+  dex: () => dex(here().area),
   prev: () => dex((dexPage + Game.regions.length - 1) % Game.regions.length),
   next: () => dex((dexPage + 1) % Game.regions.length),
   species: details,
@@ -643,11 +631,13 @@ const actions = {
   speed: () => { state.instant = !state.instant; save(); settings(); },
   sound: () => { state.muted = !state.muted; save(); settings(); },
   help: () => say("遊び方", [
-    "金の道でつながる場所をタップ。「？」では勝利か捕獲で道が開く。",
+    "地図を上にスクロール。金の道をタップし、領主を倒すと北の町まで道がつながる。左上の羅針盤で現在地へ。",
+    "戦闘はリアルタイム。技を選び、音符が金の輪に重なるときにタップ、長押しを離す、または矢印の方向へスワイプ。",
+    "敵のゲージが金色になったら、矢印の方へスワイプで回避。防御は直前ほど有効。１回の攻撃につき１度だけ。",
+    "同格の敵から３撃受けると倒れる。戦力が２以上低いと一撃で倒れ、とどめも刺せない。捕獲や交代を活用しよう。",
     "相手のHPが半分以下なら星の石で捕獲できる。「手加減」ならHPを１残せる。",
-    "魔物には二つの戦技がある。使うと再使用までのターン数が表示される。",
-    "碑と祠の封印の先には希少な魔物が潜む。手に入れた遺物はひとつだけ装備できる。",
-    "領主を倒せば次の領域へ。大技には「防御」、力がたまったら「星蝕」を。",
+    "町で仲間２体を合成すると新しい魔物が誕生。灯織りイオの依頼は各町にひとつ。碑と祠の先には希少な魔物も。",
+    "領主戦では技を当てて星の力をため、星蝕を放とう。最後の領主は３形態の連戦だ。",
   ]),
   confirm: () => sheet("最初から遊ぶ", `<p>今のセーブデータが消えます。</p>
     <button class="tile wide" data-do="settings">やめる</button>
@@ -667,7 +657,7 @@ document.addEventListener("click", e => {
   actions[name](/^\d+$/.test(id) ? Number(id) : id);
 });
 window.addEventListener("resize", () => {
-  Scenery.sky(sky, state.area);
+  Scenery.sky(sky, here().area);
   layoutMap();
 });
 
