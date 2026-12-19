@@ -869,6 +869,10 @@ function visit(id) {
 }
 
 async function battleResult(result) {
+  if (result.event === "caught") {
+    say("捕獲成功", [result.text], render);
+    return;
+  }
   if (result.event === "win" || result.event === "clear") playSound("success");
   if (result.event === "lost") {
     const veil = document.createElement("div");
@@ -895,7 +899,6 @@ async function battleResult(result) {
     }
     case "phase": say(region().places[6], [result.text]); break;
     case "win": say("勝利", [result.text]); break;
-    case "caught": say("捕獲成功", [result.text]); break;
     case "flee": notify(result.text); break;
   }
 }

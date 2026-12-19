@@ -1006,21 +1006,30 @@ b.right { font-size: 1.5em; }
 .capture-fx {
   --capture-color: #9cfff1;
   position: absolute;
-  left: 50%;
-  bottom: 20%;
-  width: 82%;
+  left: 73%;
+  top: 30%;
+  width: min(36cqw, 40cqh);
   aspect-ratio: 1;
-  translate: -50% 0;
+  translate: -50% -50%;
   pointer-events: none;
   color: var(--capture-color);
   filter: drop-shadow(0 0 8px currentColor);
 }
 .capture-failure { --capture-color: #ffaf8a; }
+.sealed .fighter {
+  transform-origin: center;
+  opacity: 0;
+  animation: capture-seal .42s .35s ease-in both;
+}
+@keyframes capture-seal {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.08); filter: brightness(3); }
+}
 .capture-gem, .capture-ring, .capture-fx i, .capture-fx b { position: absolute; }
 .capture-gem {
   inset: 30%;
   z-index: 1;
-  animation: capture-throw .55s ease-in both;
+  animation: capture-throw .55s ease-in both, capture-lock .9s .55s ease-in-out forwards;
 }
 .capture-gem .icon { width: 100%; height: 100%; }
 .capture-ring {
@@ -1052,6 +1061,15 @@ b.right { font-size: 1.5em; }
 }
 .capture-failure .capture-gem { animation: capture-break 1.15s ease-in both; }
 .capture-failure .capture-ring { border-style: dashed; }
+.capture-success .capture-ring { animation-delay: 1.05s; }
+.capture-success i, .capture-success b { animation-delay: 1.35s; }
+@keyframes capture-lock {
+  0%, 45%, 80% { transform: rotate(0); }
+  22% { transform: rotate(-18deg); }
+  62% { transform: rotate(15deg); }
+  90% { transform: scale(1.18); filter: brightness(2); }
+  100% { transform: scale(1); }
+}
 @keyframes capture-throw {
   from { transform: translate(-230%, 120%) scale(.35) rotate(-120deg); opacity: 0; }
   25% { opacity: 1; }

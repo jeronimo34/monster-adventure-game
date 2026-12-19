@@ -198,8 +198,14 @@ function battleScreen() {
     fx.innerHTML = `<span class="capture-ring"></span><span class="capture-gem">${icon("stone")}</span>
       ${Array.from({ length: 8 }, (_, i) => `<i style="--angle:${i * 45}deg"></i>`).join("")}
       <b>${success ? "捕獲成功！" : "捕獲失敗！"}</b>`;
-    foe.append(fx);
-    setTimeout(() => fx.remove(), 1450);
+    field.append(fx);
+    if (!success) {
+      setTimeout(() => fx.remove(), 1550);
+      return;
+    }
+    foe.classList.add("sealed");
+    // 途中で「動きを減らす」に切り替えて演出がキャンセルされても結果へ進む。
+    return Promise.allSettled(fx.getAnimations({ subtree: true }).map(animation => animation.finished));
   }
 
   function animate(actor, offsets) {
@@ -211,7 +217,7 @@ function battleScreen() {
     const { event, move, grade, damage, healed, defense } = result;
     if (grade) playSound(move);
     if (event === "lost") playSound("defeat");
-    else if (event === "caught" || event === "phase") playSound(event);
+    else if (event === "phase") playSound(event);
     else if (event === "defense" && defense) playSound(defense);
     else if (event === "enemy" && damage) playSound("hit");
     else if (event === "start") playSound("select");
@@ -235,7 +241,6 @@ function battleScreen() {
       }
       if (healed) impact(ally, "heart", `＋${healed}`);
     } else if (move === "potion") impact(ally, "heart", "全回復");
-    else if (event === "caught") captureEffect(true);
     else if (event === "command" && move === "catch") {
       playSound("hit");
       captureEffect(false);
@@ -260,8 +265,12 @@ function battleScreen() {
       }
       root.inert = true;
       root.classList.add("finished");
-      setTimeout(() => battleResult(result), result.event === "flee" ? 0 :
-        result.event === "caught" && !reduced ? 1450 : 520);
+      if (result.event === "caught") {
+        playSound("caught");
+        captureEffect(true).then(() => battleResult(result));
+      } else {
+        setTimeout(() => battleResult(result), result.event === "flee" ? 0 : 520);
+      }
       return;
     }
     if (result.event !== "hold" && result.event !== "defense") drawStats();
