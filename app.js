@@ -7,10 +7,12 @@ const speech = document.getElementById("speech");
 const sentence = document.getElementById("sentence");
 const phrase = document.getElementById("phrase");
 const notice = document.getElementById("notice");
+const startup = document.getElementById("startup");
 const storageKey = document.currentScript.dataset.saveKey || "monster-adventure-game:3";
 const debugMode = document.currentScript.dataset.debug === "true";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let saveIssue = "";
+let firstLaunch = false;
 let noticeTimer;
 
 const rarityLabels = { common: "普通", bronze: "銅", silver: "銀", gold: "金", rainbow: "虹色" };
@@ -46,7 +48,10 @@ function notify(text) {
 function load() {
   try {
     const data = localStorage.getItem(storageKey);
-    if (!data) return Game.newGame();
+    if (!data) {
+      firstLaunch = true;
+      return Game.newGame();
+    }
     const s = JSON.parse(data);
     Game.upgradeSave(s);
     if (Game.canResume(s, debugMode)) return s;
@@ -59,6 +64,24 @@ function load() {
 }
 
 let state = load();
+const earnedBadges = () => Game.achievements(state).filter(badge => badge.earned);
+const announced = new Set(earnedBadges().map(badge => badge.name));
+
+function announceAchievements() {
+  if (state.battle || speech.open || panel.open) return;
+  const unlocked = earnedBadges().filter(badge => !announced.has(badge.name));
+  if (!unlocked.length) return;
+  for (const badge of unlocked) announced.add(badge.name);
+  const banner = document.createElement("div");
+  banner.className = "achievement-banner night";
+  banner.setAttribute("role", "status");
+  banner.innerHTML = `${icon("star")}<span>実績達成！<br>${unlocked.map(badge => badge.name).join(" ・ ")}</span>`;
+  screenRoot.append(banner);
+  setTimeout(() => banner.remove(), 3200);
+}
+speech.addEventListener("close", announceAchievements);
+panel.addEventListener("close", announceAchievements);
+
 const here = () => Game.here(state);
 const region = () => Game.areas[here().area];
 const chapter = () => Game.progress(state);
@@ -83,11 +106,16 @@ music.volume = 0.35;
 const activeSounds = new Set();
 const failedSounds = new Set();
 let track;
-function syncMusic() {
+function musicSource() {
   const scene = Game.musicScene(state, panel.open && !!panel.dataset.town);
   const fallback = { final3: "final", ex3: "ex" }[scene] || scene;
-  const src = state.muted ? null : MOD.music[scene] || MOD.music[fallback] ||
+  return state.muted ? null : MOD.music[scene] || MOD.music[fallback] ||
     (state.battle?.phase && MOD.music.boss) || null;
+}
+
+function syncMusic() {
+  if (startup.isConnected) return;
+  const src = musicSource();
   if (track === src) return;
   track = src;
   music.pause();
@@ -214,7 +242,7 @@ function mapScreen() {
   const old = document.getElementById("atlas");
   const leader = Game.lead(state);
   const menus = [["party", "paw", "仲間"], ["bag", "bag", "道具"], ["home", "bell", "町"],
-    ["dex", "book", "図鑑"], ["quest", "scroll", region().quest ? "依頼" : "余話"]];
+    ["dex", "book", "図鑑"], ["quest", "scroll", region().quest ? "依頼" : "余話"], ["achievements", "star", "実績"]];
   const areas = world();
   const open = areas.map(r => Game.reachable(state, r.start));
   const total = areas.reduce((n, r) => n + r.places.length, 0);
@@ -288,7 +316,7 @@ function animateSky() {
 }
 
 function backdrop(west, east = west, blend = 0) {
-  const moving = !state.battle && !document.hidden && !reducedMotion.matches;
+  const moving = (startup.isConnected || !state.battle) && !document.hidden && !reducedMotion.matches;
   if (moving !== (skyFrame !== null)) {
     if (skyFrame !== null) cancelAnimationFrame(skyFrame);
     skyFrame = moving ? requestAnimationFrame(animateSky) : null;
@@ -311,6 +339,7 @@ function backdrop(west, east = west, blend = 0) {
 }
 
 function mapSky() {
+  if (startup.isConnected) return backdrop(0);
   const map = document.getElementById("atlas");
   if (!map) return;
   const areas = world();
@@ -442,6 +471,12 @@ function town() {
     <button class="wide tile accent" data-do="townQuest">${icon("scroll")}イオの${region().quest ? "依頼" : "余話"}
       <small>${!region().quest ? "海の記憶" : chapter().quest === "done" ? "達成済み" : questReady() ? "報告する" : region().quest.title}</small>
     </button>`, { town: true, style: "town" });
+}
+
+function introduction() {
+  sheet("灯織り イオ", `<div class="request">${keeper()}
+    <p>五つの鐘が鳴りやんだ夜から、この王国には朝が来ないんです。<br><br>どうか、領主たちを倒して、もう一度、鐘を鳴らしてください。</p>
+    </div><button class="tile wide accent" data-do="close">旅に出る</button>`);
 }
 
 function people() {
@@ -655,6 +690,20 @@ function details(id) {
     ${origin ? `<h3 class="exclusive">${origin}</h3>` :
       `<h3>踏破した生息地</h3>${habitats.map(place => `<p>${place}</p>`).join("") || "記録なし"}`}
   </div>`, { back: "backDex" });
+}
+
+function achievements() {
+  const badges = Game.achievements(state);
+  const count = badges.filter(badge => badge.earned).length;
+  sheet(`実績　${count} / ${badges.length}`, badges.map(badge => {
+    const hidden = badge.secret && !badge.earned;
+    return `<div class="list-row achievement ${badge.earned ? "earned" : ""}">
+      ${icon(hidden ? "lock" : badge.icon)}
+      <span class="grow"><b>${hidden ? "？？？" : badge.name}</b>
+        <small>${hidden ? "隠し実績" : badge.goal}</small></span>
+      ${hidden ? "" : `<span class="tag">${badge.earned ? "達成" : `${badge.progress} / ${badge.target}`}</span>`}
+    </div>`;
+  }).join(""));
 }
 
 function settings() {
@@ -909,13 +958,16 @@ function render() {
   if (state.battle) {
     backdrop(here().area);
     battleScreen();
-  } else mapScreen();
+  } else {
+    mapScreen();
+    requestAnimationFrame(announceAchievements);
+  }
   if (state.candidate) comparison();
   syncMusic();
 }
 
 const actions = {
-  close: closePanel, settings, center: centerMap, look: centerMap, visit, town, people, shop, bag, fusion, previewFuse, smith,
+  close: closePanel, settings, achievements, center: centerMap, look: centerMap, visit, town, people, shop, bag, fusion, previewFuse, smith,
   home: () => visit(region().start),
   party: () => { partySelection = null; party(); }, swap: id => battleCommand("swap", id),
   fuse: id => {
@@ -1030,9 +1082,11 @@ const actions = {
     <button class="plain danger" data-do="reset">消して始める</button>`, { back: "settings" }),
   reset: () => {
     state = Game.newGame();
+    announced.clear();
     saveIssue = "";
     closePanel();
     render();
+    introduction();
   },
 };
 
@@ -1045,9 +1099,61 @@ document.addEventListener("click", e => {
 });
 window.addEventListener("resize", () => {
   skyLayers = [];
+  if (startup.isConnected) return backdrop(0);
   if (state.battle) backdrop(here().area);
   else layoutMap(mapCenter);
 });
 
-render();
-if (saveIssue) say("セーブ", [saveIssue]);
+function startGame() {
+  const loading = document.getElementById("loading");
+  const start = document.getElementById("start-music");
+  const silent = document.getElementById("start-muted");
+  let timer;
+  screenRoot.inert = true;
+  backdrop(0);
+
+  function enter() {
+    clearTimeout(timer);
+    startup.remove();
+    screenRoot.inert = false;
+    render();
+    if (saveIssue) say("セーブ", [saveIssue], firstLaunch ? introduction : null);
+    else if (firstLaunch) introduction();
+  }
+
+  track = musicSource();
+  if (!track) return enter();
+  music.src = track;
+  function play() {
+    start.hidden = true;
+    silent.hidden = true;
+    loading.hidden = false;
+    loading.textContent = "読み込み中…";
+    timer = setTimeout(() => {
+      loading.textContent = "音楽の読み込みに時間がかかっています。";
+      silent.hidden = false;
+    }, 10000);
+    music.play().then(() => {
+      if (startup.isConnected) enter();
+    }, error => {
+      if (!startup.isConnected) return;
+      clearTimeout(timer);
+      if (error.name === "NotAllowedError") {
+        loading.hidden = true;
+        silent.hidden = true;
+        start.hidden = false;
+      } else {
+        loading.textContent = "BGMを再生できません。設定から音をオンにして再試行できます。";
+        silent.hidden = false;
+      }
+    });
+  }
+  start.onclick = play;
+  silent.onclick = () => {
+    state.muted = true;
+    enter();
+  };
+  play();
+}
+
+startGame();

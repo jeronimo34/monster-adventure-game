@@ -269,6 +269,40 @@ const Game = (() => {
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
   const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift;
 
+  function achievements(s) {
+    const wins = s.journey.reduce((sum, chapter) => sum + chapter.wins, 0);
+    const captures = s.journey.reduce((sum, chapter) => sum + chapter.caught, 0);
+    const quests = s.journey.filter(chapter => chapter.quest === "done").length;
+    const bells = regions.filter(r => s.visited.includes(r.start + 6)).length;
+    const solved = s.visited.filter(id => seals[points[id].node]).length;
+    const hybrids = s.fused.filter(id => species(id).exclusive).length;
+    const badge = (icon, name, goal, value, target = 1, secret = false) => ({
+      icon, name, goal, progress: Math.min(value, target), target, secret, earned: value >= target,
+    });
+    return [
+      badge("compass", "旅の足跡", "10地点を踏破する", s.visited.length, 10),
+      badge("compass", "霧を越えて", "40地点を踏破する", s.visited.length, 40),
+      badge("lock", "封印破り", "祠か碑の謎を解く", solved),
+      badge("book", "謎解きの達人", "封印を10か所解く", solved, 10),
+      badge("spark", "初陣の勝利", "本編の野生戦に勝利する", wins),
+      badge("shield", "百戦錬磨", "本編の野生戦に100回勝利する", wins, 100),
+      badge("bell", "最初の鐘", "領主を初めて倒す", bells),
+      badge("bell", "三つの鐘", "本編の領主を3体倒す", bells, 3),
+      badge("crown", "灰鐘の夜明け", "本編の領主をすべて倒す", bells, regions.length),
+      badge("stone", "星の石の導き", "本編で初めて捕獲に成功する", captures),
+      badge("paw", "小さな群れ", "捕獲済みの魔物を10種にする", s.caught.length, 10),
+      badge("book", "魔物研究家", "捕獲済みの魔物を50種にする", s.caught.length, 50),
+      badge("spark", "新しい命", "魔物を合成する", s.fused.length),
+      badge("spark", "未知の血統", "合成限定の魔物を生み出す", hybrids),
+      badge("scroll", "灯織りの頼み", "イオの依頼を1件報告する", quests),
+      badge("scroll", "灯をつなぐ者", "イオの依頼をすべて報告する", quests, regions.length),
+      badge("star", "残響の導き", "残響の印をすべて集める", s.echo, echoes.length, true),
+      badge("crown", "外神を退けし者", "千貌の外神を倒す", s.visited.includes(extra.start + 6), 1, true),
+      badge("star", "暁天の産声", "暁天の星鯨を合成する", s.fused.includes(ultimateId), 1, true),
+      badge("compass", "星わたりの旅人", "すべての地点を踏破する", s.visited.length, points.length, true),
+    ];
+  }
+
   function friend(id, rank = 0, prefix = 0) {
     const unit = { id, rank, prefix };
     unit.hp = maxHp(unit);
@@ -919,7 +953,7 @@ const Game = (() => {
   return {
     regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, musicScene, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
     monsters, species, ranks, strength, maxHp, ratio, lead, setLead, swapParty, addParty, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
-    newGame, upgradeSave, canResume, items, buy, potionLimit, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
+    newGame, upgradeSave, canResume, achievements, items, buy, potionLimit, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
     arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,
     act, react, advance, catchRate, charged,
   };

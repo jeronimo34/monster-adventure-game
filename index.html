@@ -15,6 +15,15 @@
   <script defer src="app.js"></script>
 </head>
 <body>
+  <section id="startup" aria-label="ゲームの起動">
+    <div>
+      <h1>星わたりの冒険</h1>
+      <p>― 灰鐘の王国 ―</p>
+      <p id="loading" role="status">読み込み中…</p>
+      <button id="start-music" class="tile accent" hidden>タップして始める</button>
+      <button id="start-muted" class="plain" hidden>音なしで始める</button>
+    </div>
+  </section>
   <canvas id="sky" aria-hidden="true"></canvas>
   <main id="screen" aria-label="星わたりの冒険 ― 灰鐘の王国"></main>
   <dialog id="panel" aria-labelledby="panel-title"></dialog>

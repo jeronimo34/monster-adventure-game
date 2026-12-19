@@ -63,6 +63,31 @@ small { font-size: .76em; }
   text-shadow: 0 2px 2px #000;
   border-radius: 4px;
 }
+#startup {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  text-align: center;
+  padding: 18px;
+  color: var(--gold);
+  background: radial-gradient(ellipse at center, #060911a6, #06091142 75%);
+  text-shadow: 0 2px 5px #020510, 0 0 14px #020510;
+  font-family: var(--title);
+}
+#startup h1 { margin: 0 0 10px; font-size: clamp(26px, 7vw, 54px); letter-spacing: .09em; }
+#startup h1::before {
+  content: "✦";
+  display: block;
+  margin-bottom: 12px;
+  text-shadow: 0 0 18px #ffb657;
+  animation: flicker 2s infinite;
+}
+#loading { margin: 5vh auto 14px; color: var(--paper); font-size: .95rem; }
+#startup .tile { margin: 5vh auto 0; padding: 14px 26px; }
+#startup [hidden] { display: none; }
 .hud, .dock, .tools, .region, .resources, .currency, .settings, .partner, .portrait, nav {
   display: flex;
   align-items: center;
@@ -702,6 +727,27 @@ h3 { font-size: 1.07rem; color: var(--gold); }
 .list-row:disabled:not(.party-row) { opacity: .68; }
 .list-row .land, .party-row > .pet { width: 62px; }
 .list-row > .icon { width: 30px; height: 30px; }
+.achievement:not(.earned) .icon { filter: grayscale(1); opacity: .55; }
+.achievement.earned { border-color: var(--brass); background: linear-gradient(110deg, #51382099, #202c3b90); }
+.achievement.earned b { color: var(--gold); }
+.achievement .tag { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.achievement-banner {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--top) + 64px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 92%;
+  padding: 10px 20px;
+  color: var(--gold);
+  font: bold 15px/1.5 var(--title);
+  pointer-events: none;
+}
+.achievement-banner .icon { width: 32px; height: 32px; flex: none; }
 .grow { flex: 1; min-width: 0; }
 .grow > small { display: block; margin: 4px 0; }
 .grow > small:not(.rank-1, .rank-2, .exclusive) { color: var(--dim); }
@@ -1399,6 +1445,7 @@ b.right { font-size: 1.5em; }
   .partner .meter { margin: 0; flex: 1; font-size: .84em; }
   nav { gap: 6px; width: min(100%, 420px); }
   nav .tile { flex: 1; height: 61px; font-size: 13px; gap: 4px; }
+  .dock nav .tile { padding-inline: 2px; }
   nav .tile .icon { width: 25px; height: 25px; }
   .sheet > header { height: 53px; }
   .contents { padding: 14px 14px 18px; font-size: .94em; }

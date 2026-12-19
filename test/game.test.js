@@ -966,6 +966,21 @@ function solveSeals(s, area) {
   assert.ok(game.unseal(s, start + 9, symbols));
 }
 
+test("実績は初期の仲間を初捕獲とせず、捕獲・合成の記録から再開時にも判定する", () => {
+  const s = game.newGame();
+  const earned = state => game.achievements(state).filter(b => b.earned).map(b => b.name);
+  assert.deepEqual(earned(s), []);
+  recruit(s, 2);
+  assert.deepEqual(earned(s), ["初陣の勝利", "星の石の導き"]);
+  assert.ok(game.visit(s, 0));
+  assert.ok(game.fuse(s, 12));
+  const restored = JSON.parse(JSON.stringify(s));
+  const before = structuredClone(restored);
+  assert.deepEqual(earned(restored), ["初陣の勝利", "星の石の導き", "新しい命"]);
+  assert.equal(game.achievements(restored).find(b => b.name === "小さな群れ").progress, 2);
+  assert.deepEqual(restored, before);
+});
+
 test("全84地点の踏破。封印は段階的に難しくなり、イオの依頼は本編５件で完了する", () => {
   const s = game.newGame();
   game.areas.forEach((r, area) => {
@@ -982,6 +997,7 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
       assert.equal(s.echo, 0);
       for (const stop of [45, 28, 37, 37]) assert.ok(game.visit(s, stop));
       assert.equal(s.echo, 2);
+      assert.ok(game.achievements(s).every(b => !b.secret || !b.earned));
       assert.ok(game.canResume(s));
       assert.equal(game.visit(s, id(0)), false);
       assert.ok(game.visit(s, 8));
@@ -1020,6 +1036,7 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
   const restored = JSON.parse(JSON.stringify(s));
   assert.ok(game.canResume(restored));
   assert.ok(game.extraOpen(restored));
+  assert.ok(game.achievements(restored).filter(b => b.secret).every(b => b.earned));
   assert.ok(game.allQuestsDone(restored));
   assert.ok(!restored.friends[game.giftId] && !restored.friends[126]);
   assert.equal(game.claimGift(restored), false);
