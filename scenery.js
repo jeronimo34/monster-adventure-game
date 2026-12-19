@@ -6,7 +6,8 @@ const Scenery = (() => {
     { night: "#170e1a", sky: "#592e39", fog: "#cb7855", moon: "#ffab65", light: "#ff6136" },
     { night: "#0a1425", sky: "#314866", fog: "#9ab9ce", moon: "#cfefff", light: "#7ad9ff" },
     { night: "#110c20", sky: "#402e59", fog: "#a084ac", moon: "#ecd2ff", light: "#e796ff" },
-    { night: "#120f1e", sky: "#383044", fog: "#b49b83", moon: "#fff3bf", light: "#ffd16c" },
+    { night: "#10091b", sky: "#671735", fog: "#d74b48", moon: "#ff9e63", light: "#fe446a" },
+    { night: "#060c21", sky: "#123457", fog: "#35a9ab", moon: "#adfff7", light: "#5effdf" },
   ];
   const ink = "#070c14", shadow = "#101824", slate = "#263343", rock = "#425266", edge = "#82939e";
   const amber = "#c68845", brass = "#f0c781", cyan = "#75eeed";
@@ -89,12 +90,270 @@ const Scenery = (() => {
     p.glow(moon + "cc", x + radius * 0.7, y + radius * 0.68, radius * 0.55);
   }
 
-  function sky(canvas, area) {
+  function skyline(p, theme, rand, base, height, spacing, lit) {
+    const { width: w } = p.canvas;
+    for (let x = 0; x < w; x += spacing) {
+      const tower = height * (.45 + .23 * Math.cos(x / 43)) + rand(height * .55);
+      spire(p, x, base, Math.round(spacing * .5) + rand(4), tower, theme.night, theme.sky,
+        lit && !rand(3) ? theme.moon + "ad" : "");
+    }
+  }
+
+  function forge(p, theme, rand) {
+    const { width: w, height: h } = p.canvas;
+    const horizon = Math.round(h * .58);
+    const vents = [];
+    const river = depth => w * (.48 + Math.sin(depth * 9) * .18);
+    p.glow("#ff5103bf", w * .5, horizon, w * .58);
+    skyline(p, theme, rand, horizon, h * .32, 15, true);
+    p.rect("#321624", 0, horizon, w, h);
+    // 煙突の火口と火の粉。
+    for (let i = 0; i < 11; i++) {
+      const x = Math.round(w * (i + .5) / 11), y = rand(h * .28) + h * .16;
+      const r = 4 + rand(9);
+      vents.push({ x, y, r });
+      p.glow("#ff4500a8", x, y, r * 5);
+      p.poly(shadow, x - r, y, x + r, y, x + r * 2, horizon, x - r * 2, horizon);
+      p.rect(ink, x - r - 2, y, 2 * r + 5, 6);
+      p.rect("#ffac4b", x - r, y, 2 * r, 2);
+      for (let j = 0; j < 20; j++) p.oval("#150d1e32", x + j * 2, y - 7 - j * 4, r + rand(16), r / 2 + rand(6));
+      for (let j = y + 13; j < horizon; j += 18) p.rect("#cc452c", x - r + 2, j, 2, 9);
+    }
+    for (let x = 0; x < w; x += 52) {
+      p.rect(ink, x, horizon - 9, 52, 12);
+      p.rect(ink, x - 7, horizon, 14, h);
+      for (const side of [-1, 1]) p.poly(ink, x, horizon, x + side * 26, horizon, x + side * 11, horizon + 14, x, horizon + 55);
+      if (rand(3)) continue;
+      p.glow("#ff4300b0", x + 8, horizon, 48);
+      for (let j = 0; j < 11; j++) p.rect(["#ff5118", "#ffa020", "#ae3023"][rand(3)], x + j, horizon - 5, 1, h * .17 + rand(20));
+    }
+    for (let y = horizon + 5; y < h; y++) {
+      const depth = (y - horizon) / (h - horizon);
+      const center = river(depth);
+      const r = Math.round(w * (.018 + .15 * depth ** 2)) + rand(8);
+      p.rect("#971e18", center - r, y, r * 2);
+      p.rect(rand(5) ? "#f24410" : "#ffbd4d", center - .7 * r, y, 1.4 * r);
+      p.rect("#ffe279", center - r * .4 + rand(r * .8), y, 1 + rand(r * .33));
+    }
+    return (frame, t) => {
+      for (const { x, y, r } of vents) {
+        frame.glow("#ff730087", x, y, r * (2.5 + Math.sin(31 * t + x) + .5 * Math.sin(67 * t)));
+        for (let i = 0; i < 6; i++) {
+          const rise = (6 * t / Math.PI + i / 6 + x / w) % 1;
+          frame.oval("#200e211e", x + 34 * rise + 3 * Math.sin(5 * t + i), y - 6 - 86 * rise, r * (1 + rise), 4 + rise * 5);
+        }
+      }
+      for (let i = 0; i < 10; i++) {
+        const d = .62 * ((4 * t / Math.PI + i / 10) % 1);
+        frame.rect("#fff9a1cd", river(d) - 2 + Math.sin(i) * w * .04 * d, horizon + d * (h - horizon), 4 + d * 9);
+      }
+    };
+  }
+
+  function glacier(p, theme, rand) {
+    const { width: w, height: h } = p.canvas;
+    const curtain = x => h * (.22 + .09 * (Math.sin(x / 71) + .32 * Math.cos(x / 19)));
+    for (let x = 0; x < w; x++) {
+      const y = curtain(x);
+      p.rect("#3efede24", x, y - h * .18 - rand(27), 1, h * .18);
+      p.rect("#86ffda4c", x, y - rand(43), 1, 2 + rand(29));
+      p.rect("#94ffe572", x, y, 1, 2 + rand(4));
+    }
+    eclipse(p, w * .68, h * .21, Math.round(Math.min(w, h) * .084), theme, rand);
+    for (let i = 0; i < 9; i++) {
+      const x = w * ((i * 5) % 9) / 8, y = h * (.18 + i * .036) + rand(40), r = w * .28;
+      const tip = x + rand(54) - 27, foot = h * .84;
+      p.poly("#1e3350", x - r, foot, tip, y, x + r, foot);
+      p.poly("#496787", x - r, foot, tip, y, x - r * .16, y + 67, x - r * .1, y + 74, x - r * .62, foot);
+      p.poly("#a8d8ee", tip, y, tip + r * .22, y + (foot - y) * .22, tip + 3, y + 27,
+        tip - 4, y + 56, tip - 10, y + 35, tip - r * .32, y + (foot - y) * .32);
+      p.line("#e3faff", tip, y, x - r, foot, 2);
+    }
+    p.glow("#cbe7ff77", w * .5, h * .76, w * .55);
+    for (let i = 0; i < w; i += 8) pine(p, i, h * .92, 25 + rand(70), shadow, "#85a8c6");
+    return (frame, t) => {
+      for (let x = 0; x < w; x += 2) {
+        const y = curtain(x) + 6 * Math.sin(x / 32 + 3 * t);
+        const length = 25 + 18 * Math.sin(x / 48 - 5 * t);
+        frame.rect("#66f9d728", x, y - length, 2, length);
+        frame.rect("#bbffed69", x, y, 2, 2);
+      }
+    };
+  }
+
+  function watcher(p, theme, rand, moving) {
+    const { width: w, height: h } = p.canvas;
+    const x = Math.round(w * .51), y = Math.round(h * .269), r = Math.round(Math.min(w, h) * .165);
+    p.ctx.save();
+    p.ctx.translate(0, -6);
+    p.ctx.scale(1, -1);
+    skyline(p, theme, rand, 0, h * .23, 13, false);
+    p.ctx.restore();
+    p.glow("#eb1f36bc", x, y, r * 2.5);
+    for (let arm = 0; arm < 20; arm++) {
+      let ox = x, oy = y;
+      for (let i = 1; i <= 60; i++) {
+        const t = i / 60, a = arm * .314 + .54 * Math.sin(5 * t + arm) + .14 * Math.cos(15 * t + arm);
+        const nx = x + r * 3.5 * t * Math.cos(a), ny = y + r * 2.25 * t * Math.sin(a);
+        p.line("#260e27", ox, oy, nx, ny, 1 + Math.floor((1 - t) ** 2 * r * .27));
+        p.line("#bf3045", ox, oy, nx, ny);
+        ox = nx; oy = ny;
+      }
+    }
+    p.oval(ink, x, y, r * 1.32, Math.round(.87 * r));
+    p.oval("#9f2639", x, y, r * 1.24, Math.round(.74 * r));
+    p.oval("#ed5b3e", x, y, r * .76);
+    for (let i = 0; i < r * 6; i++) {
+      const a = i / r * 1.047, size = (.48 + rand(26) / 100) * r;
+      p.line(rand(2) ? "#ffa744" : "#bf2e30", x, y, x + Math.sin(a) * size, y + Math.cos(a) * size);
+    }
+    p.glow("#fff29cac", x, y, r * .75);
+    function gaze(frame, t) {
+      const cx = x + Math.round(r * .24 * Math.sin(t * 3) ** 3);
+      const cy = y + Math.round(r * .09 * Math.sin(t * 5));
+      frame.oval(ink, cx, cy, r * (.265 + .035 * Math.sin(t * 7)), Math.round(.49 * r));
+      frame.oval("#fff5db", cx - r * .14, cy - r * .32, 3);
+      const blink = Math.max(0, Math.sin(4 * t)) ** 100;
+      if (blink < .01) return;
+      const span = Math.floor(r * 1.24);
+      for (let i = -span; i <= span; i++) {
+        const height = Math.round(r * .77 * Math.sqrt(1 - (i / span) ** 2));
+        const upper = Math.round(height * (1 - 1.15 * blink));
+        const lower = Math.round(height * (1 - .85 * blink));
+        frame.rect("#350f26", x + i, y - height, 1, height - upper);
+        frame.rect("#350f26", x + i, y + lower, 1, height - lower + 1);
+        frame.rect("#bb3046", x + i, y - upper - 2, 1, 2);
+        frame.rect(ink, x + i, y - upper);
+      }
+    }
+    if (!moving) gaze(p, 0);
+    skyline(p, theme, rand, h * .84, h * .45, 18, true);
+    return gaze;
+  }
+
+  function seascape(p, theme, rand, abyss) {
+    const { width: w, height: h } = p.canvas;
+    const water = Math.round(h * .62);
+    const r = Math.min(w, h) * .4;
+    if (abyss) {
+      p.glow("#3afad58c", w * .5, h * .3, r);
+      for (let i = 0; i < 4100; i++) {
+        const d = rand(1000) / 1000, a = d * 11 + (i % 3) * 2.094 + rand(400) / 1000;
+        const x = w * .5 + Math.cos(a) * d * r, y = h * .29 + Math.sin(a) * d * r * .57;
+        p.rect(rand(5) ? "#63e4ef8c" : "#e1fffb", x + rand(10), y + rand(6), 1 + rand(2));
+      }
+      for (let x = 0; x < w; x += 46) {
+        const y = water - 26 - rand(h * .25);
+        p.rect(shadow, x, y, 14, water - y);
+        p.rect(theme.fog, x, y, 2, water - y);
+        p.rect(ink, x - 3, y, 20, 7);
+        p.glow(theme.light + "bb", x + 7, y - 5, 10);
+      }
+    } else {
+      eclipse(p, w * .46, h * .2, Math.round(Math.min(w, h) * .142), theme, rand);
+      skyline(p, theme, rand, water, h * .38, 19, true);
+      for (let x = 0; x < w; x += 60) {
+        const y = Math.round(h * .43) + 14 * Math.cos(x / 74);
+        p.rect(ink, x - 4, y, 8, water - y);
+        p.line("#100d20", x, y, x + 60, h * .43 + 14 * Math.cos((x + 60) / 74), 5);
+        p.glow("#eb9effaa", x, y, 9);
+      }
+    }
+    // 水面を境に空と街の走査線を逆順に映す。
+    for (let y = water; y < h; y++) {
+      const dx = rand(13) - 6;
+      p.ctx.drawImage(p.canvas, 0, 2 * water - y - 1, w, 1, dx, y, w, 1);
+      p.rect("#05091d80", 0, y, w);
+      p.rect(theme.moon + "69", rand(w), y, 3 + rand(23));
+    }
+    return (frame, t) => {
+      for (let y = water; y < h * .86; y += 2) {
+        const dx = Math.round(3 * Math.sin(y / 4 - t * 9) + 2 * Math.cos(y + t * 5));
+        frame.ctx.drawImage(p.canvas, 0, y, w, 2, dx, y, w, 2);
+      }
+      if (!abyss) return;
+      for (let i = 0; i < 42; i++) {
+        const angle = t + i * 2.4, distance = r * (i + 1) / 42;
+        const sx = w * .5 + Math.cos(angle) * distance, sy = h * .29 + Math.sin(angle) * distance * .57;
+        frame.glow("#6cfff8ab", sx, sy, 4);
+        frame.rect(theme.moon, sx, sy, 2, 2);
+      }
+    };
+  }
+
+  function sky(canvas, area, moving = false) {
     const scale = Math.max(1.2, Math.min(innerWidth / 700, innerHeight / 420));
     const w = Math.ceil(innerWidth / scale), h = Math.ceil(innerHeight / scale);
-    const p = new PixelArt(w, h, canvas);
+    const p = new PixelArt(w, h, moving ? document.createElement("canvas") : canvas);
+    const animate = landscape(p, area, moving);
+    if (!moving) return;
+
+    // 空や街並みは一度だけ描き、動く部分を同じドットの解像度で重ねる。
+    const frame = new PixelArt(w, h, canvas);
+    const rand = random(9381 + area);
+    const motes = Array.from({ length: Math.min(180, Math.ceil(w * h / 2450)) }, () =>
+      ({ x: rand(w), y: rand(h), size: rand(3) + 1 }));
+    const mist = motes.slice(0, area === -1 ? 56 : 24);
+    const color = area < 1 ? brass : themes[area].moon;
+    return ms => {
+      const cycle = ms % 32000 / 32000, t = cycle * 2 * Math.PI;
+      frame.ctx.drawImage(p.canvas, 0, 0);
+      animate?.(frame, t);
+      if (area === 0 || area === -1) {
+        for (const { x, y, size } of mist) {
+          const r = size * (area === -1 ? 60 : 32);
+          const cx = (x + cycle * (w + 2 * r)) % (w + 2 * r) - r;
+          const cy = (area === -1 ? y : h * .18 + y * .53) + 6 * Math.sin(t * 2 + x);
+          frame.oval(area === -1 ? "#d1e0f412" : "#c0dfff0f", cx, cy, r, size * (area === -1 ? 10 : 2));
+        }
+      }
+      if (area === -1) return;
+      for (const { x, y, size } of motes) {
+        const snow = area === 2;
+        const dx = x + size * 6 * Math.sin(3 * t + y) - (snow ? cycle * w : 0);
+        const dy = y + (snow ? size + 1 : -size) * cycle * h;
+        const px = (dx + w * 2) % w, py = (dy + h * 4) % h;
+        frame.ctx.globalAlpha = .5 + .4 * Math.sin(9 * t + x);
+        if (size === 3 && !snow) frame.glow(color + "9c", px, py, 5);
+        frame.rect(color, px, py, size === 3 ? 2 : 1, area === 1 ? size + 1 : 1);
+      }
+      frame.ctx.globalAlpha = 1;
+    };
+  }
+
+  function compose(canvas, west, east, blend) {
+    const { width: w, height: h } = west;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!east) {
+      ctx.drawImage(west, 0, 0);
+      return;
+    }
+    // 遠景は地図の半分の速さで流し、両方の絵が重なる範囲だけをぼかす。
+    const split = w * (1 - blend);
+    const feather = Math.min(split, w - split) / 2;
+    ctx.drawImage(east, Math.floor(split / 2), 0);
+    const mask = ctx.createLinearGradient(split - feather, 0, split + feather, 0);
+    mask.addColorStop(0, "transparent");
+    mask.addColorStop(.25, "#0002");
+    mask.addColorStop(.75, "#000d");
+    mask.addColorStop(1, "#000");
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.drawImage(west, -Math.floor((w - split) / 2), 0);
+    ctx.restore();
+  }
+
+  function landscape(p, area, moving) {
+    const { width: w, height: h } = p.canvas;
     const rand = random(42977 + area * 312);
-    const theme = themes[area];
+    const theme = area === -1 ? themes[0] : themes[area];
     const { sky, fog, night, moon } = theme;
     const width = Math.min(w, h);
     const x = Math.round(w * (w > h ? 0.412 : 0.32)), y = Math.round(h * 0.209);
@@ -104,8 +363,27 @@ const Scenery = (() => {
       gradient.addColorStop(stop, color);
     }
     p.rect(gradient, 0, 0, w, h);
+    if (area === -1) {
+      for (let i = 0; i < 240; i++) p.glow((rand(2) ? fog : ink) + "55", rand(w), rand(h), 30 + rand(120));
+      return;
+    }
     for (let i = 0; i < w * 0.6; i++) {
       p.rect(i % 4 ? "#fff8db4a" : "#fff3bc91", rand(w), rand(h * 0.4));
+    }
+    if (area !== 0) {
+      let animate;
+      if (area === 1) animate = forge(p, theme, rand);
+      if (area === 2) animate = glacier(p, theme, rand);
+      if (area === 3 || area === 5) animate = seascape(p, theme, rand, area === 5);
+      if (area === 4) animate = watcher(p, theme, rand, moving);
+      for (let i = 0; i < w; i++) {
+        const x = rand(w), y = rand(h);
+        p.rect(moon + (i % 4 ? "78" : "ce"), x, y, 1 + rand(2), area === 1 ? 2 + rand(4) : 1);
+        if (i % 16 === 0) p.glow(theme.light + "8f", x, y, 6);
+        const edge = Math.abs(2 * i / w - 1);
+        p.rect(ink, i, h * (.88 - edge ** 3 * .23) + rand(8) + Math.sin(i / 18) * 6, 1, h * .4);
+      }
+      return animate;
     }
     eclipse(p, x, y, radius, theme, rand);
 
@@ -400,5 +678,5 @@ const Scenery = (() => {
     return cache.get(key);
   }
 
-  return { sky, island, themes };
+  return { sky, compose, island, themes };
 })();

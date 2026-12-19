@@ -5,44 +5,37 @@ let battleCommand;
 function battleScreen() {
   const b = state.battle;
   const boss = b.phase > 0;
-  const type = boss ? (finalArea() ? `第${b.phase}形態` : "領主") : b.foe.rank ? Game.ranks[b.foe.rank] : "野生";
+  const type = boss ? (finalArea() || !region().quest ? `第${b.phase}形態` : "領主") : b.foe.rank ? Game.ranks[b.foe.rank] : "野生";
   const stage = image(Scenery.island(here().area, here().node, true), "platform");
   screenRoot.innerHTML = `<section class="battle">
     <header class="battle-title night">${icon(boss ? "crown" : "paw")}${here().name}<small class="rank-${b.foe.rank}">${type}</small></header>
     <div class="field">
-      <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}</div>
+      <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}
+        <span class="omen" aria-hidden="true"></span>
+      </div>
       <div class="battle-stats foe-stats night"></div>
       <div class="actor ally">${stage}</div>
       <div class="battle-stats ally-stats night"></div>
+      <p class="feedback" role="status">技を選んで、金の輪に合わせよう。</p>
+      <button class="timing" hidden></button>
+      <div class="threat" role="status" hidden></div>
+      <div class="escape" hidden></div>
     </div>
-    <div class="combat">
-      <div class="threat">
-        <div class="forecast">
-          <div><b></b><span class="countdown"></span></div>
-          <div class="clock"><span></span></div>
-        </div>
-        <button class="tile guard">${icon("shield")}防御</button>
-      </div>
-      <p role="status">技を選んで、金の輪に合わせよう。</p>
-      <div class="controls">
-        <div class="commands"></div>
-        <button class="timing" hidden></button>
-      </div>
-    </div>
+    <div class="combat"><div class="commands"></div></div>
+    <div class="traces" aria-hidden="true"></div>
   </section>`;
 
   const root = screenRoot.querySelector(".battle");
   const find = selector => root.querySelector(selector);
   const ally = find(".ally"), foe = find(".foe");
-  const threat = find(".threat"), forecast = find(".forecast b"), countdown = find(".countdown");
-  const clock = find(".clock span"), guard = find(".guard");
-  const message = find(".combat p"), commands = find(".commands"), pad = find(".timing");
+  const field = find(".field"), threat = find(".threat"), escape = find(".escape");
+  const message = find(".feedback"), commands = find(".commands"), pad = find(".timing"), traces = find(".traces");
   const controller = new AbortController();
   const { signal } = controller;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = reducedMotion.matches;
   const directions = { left: "←", right: "→" };
   const { warning, guard: guardWindow, perfect } = Game.timing;
-  let last = Math.floor(performance.now()), frame, gesture, activeId, buttons, notes;
+  let last = Math.floor(performance.now()), frame, gesture, stroke, activeId, buttons, notes;
   if (b.action) b.action.heldAt = null;
 
   function command(move, symbol, name, hint = "", accent = false) {
@@ -55,38 +48,42 @@ function battleScreen() {
     const art = Game.arts[move];
     let hint = art.kind === "tap" ? (art.beats.length > 1 ? `${art.beats.length}拍` : "タップ") :
       art.kind === "hold" ? "長押し" : `${directions[art.kind]} スワイプ`;
-    if (move === "soft") hint = "HP１を残す";
     if (move === "burst") hint = `${b.charge} / 2`;
     return command(move, art.icon || move, art.name, hint, move === "burst" && b.charge === 2);
   }
 
   function drawCommands() {
     const rate = Game.catchRate(b);
+    const leaving = b.escapeAt !== null;
     commands.innerHTML = skill("attack") + Game.artsOf(activeId).map(skill).join("") +
-      (boss ? skill("burst") : skill("soft") +
+      command("guard", "shield", "防御", "金の輪で") +
+      (boss ? skill("burst") :
         command("catch", "stone", "捕獲", !state.stone ? "石がない" : rate ? `${rate}% · ×${state.stone}` : "HP 半分以下", rate && state.stone)) +
       command("potion", "potion", "霊薬", `× ${state.potion}`) +
-      command("swap", "paw", "交代") + command("flee", "flag", "撤退");
+      command("swap", "paw", "交代", "仲間を選択") +
+      command("flee", "flag", leaving ? "撤退取消" : "撤退", boss ? "領主戦不可" :
+        leaving ? "準備中" : `${Game.escapeDelay / 1000}秒・${Game.escapeRate}%`, leaving);
     buttons = [...commands.children].map(button => {
       const hint = button.querySelector("small");
       return { button, move: button.dataset.move, hint, label: hint.textContent };
     });
   }
 
+  function guide(direction) {
+    return `<span class="swipe ${direction}" aria-hidden="true"><i></i><i></i><i></i></span>`;
+  }
+
   function drawTechnique() {
     pad.hidden = !b.action;
-    commands.inert = !!b.action;
-    if (!b.action) {
-      drawCommands();
-      return;
-    }
+    if (!buttons || !b.action) drawCommands();
+    if (!b.action) return;
     const { move, grades, heldAt } = b.action;
     const { name, kind, beats } = Game.arts[move];
     const prompt = kind === "tap" ? "輪でタップ" : kind === "hold" ?
-      (heldAt === null ? "長押し → 輪で離す" : "輪で離す！") : `輪で ${directions[kind]} スワイプ`;
+      (heldAt === null ? "長押し → 輪で離す" : "輪で離す！") : `輪で${kind === "left" ? "左" : "右"}にスワイプ`;
     const scale = 71 / Math.max(1000, beats[0]);
     pad.classList.toggle("holding", heldAt !== null);
-    pad.innerHTML = `<span class="cue">${name}　${prompt}</span>
+    pad.innerHTML = `<span class="cue"><small>${name}</small>${prompt}${directions[kind] ? guide(kind) : ""}</span>
       <span class="lane" style="--zone:${perfect * scale * 2}%">
         <span class="bullseye"></span>
         ${beats.map((_, i) => `<span class="note-head" ${i < grades.length ? "hidden" : ""}>${i + 1}</span>`).join("")}
@@ -103,7 +100,7 @@ function battleScreen() {
       ally.insertAdjacentHTML("beforeend", pet(hero.id, "fighter"));
     }
     const effects = [
-      Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！ ${boss ? "交代か撤退" : "捕獲か交代"}</span>` : "",
+      Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！ ${boss ? "交代推奨" : "捕獲か交代"}</span>` : "",
       b.marked ? "<span>呪印 ×2</span>" : "", b.burn ? `<span>燃焼 ${b.burn}</span>` : "",
       b.shield ? `<span>${Game.arts[b.shield].name}</span>` : "",
     ];
@@ -118,17 +115,26 @@ function battleScreen() {
     const now = left <= guardWindow;
     if (soon && panel.open) closePanel();
     const imminent = Game.canDefend(b);
-    const arrow = directions[Game.direction(b)];
-    const label = b.shield === "frost" ? "霜縛で敵の動きを封じている" : b.defense ? message.textContent :
-      `${Game.charged(b) ? "大技！" : ""}${now ? "今！" : "金色で"} ${arrow} スワイプ / 防御`;
-    if (forecast.textContent !== label) forecast.textContent = label;
-    const seconds = `${(left / 1000).toFixed(1)}秒`;
-    if (countdown.textContent !== seconds) countdown.textContent = seconds;
-    threat.classList.toggle("soon", imminent);
-    threat.classList.toggle("now", imminent && now);
-    foe.classList.toggle("windup", soon && b.shield !== "frost");
-    if (guard.disabled === imminent) guard.disabled = !imminent;
-    clock.style.transform = `scaleX(${1 - left / Game.interval(b)})`;
+    const windup = soon && b.shield !== "frost" && !b.defense;
+    foe.classList.toggle("windup", windup);
+    root.classList.toggle("strike", imminent && now);
+    if (windup) foe.style.setProperty("--closing", left / warning);
+    message.hidden = imminent || !!b.action;
+    threat.hidden = !imminent;
+    if (imminent) {
+      const side = Game.direction(b);
+      const cue = `${b.swings}-${now}`;
+      if (threat.dataset.cue !== cue) {
+        threat.dataset.cue = cue;
+        threat.innerHTML = `<strong>${Game.charged(b) ? "大技！" : ""}${now ? "今！" : "金色で回避"}</strong>
+          <span class="cue">${guide(side)}${side === "left" ? "左" : "右"}へスワイプ / 防御</span>`;
+      }
+    }
+    escape.hidden = b.escapeAt === null;
+    if (!escape.hidden) {
+      const text = `撤退まで ${((b.escapeAt - b.time) / 1000).toFixed(1)} 秒`;
+      if (escape.textContent !== text) escape.textContent = text;
+    }
     if (b.action) {
       const elapsed = b.time - b.action.start;
       for (const { el, beat, scale } of notes) {
@@ -136,14 +142,14 @@ function battleScreen() {
         el.style.left = `${22 + (beat - elapsed) * scale}%`;
         el.classList.toggle("on-beat", Math.abs(beat - elapsed) <= perfect);
       }
-    } else {
-      for (const { button, move, hint, label } of buttons) {
-        const wait = Math.ceil(Game.cooldown(b, move) / 1000);
-        const text = wait ? `あと${wait}秒` : label;
-        if (hint.textContent !== text) hint.textContent = text;
-        const disabled = !!Game.unavailable(state, move);
-        if (button.disabled !== disabled) button.disabled = disabled;
-      }
+    }
+    for (const { button, move, hint, label } of buttons) {
+      const wait = Math.ceil(Game.cooldown(b, move) / 100) / 10;
+      const text = wait ? `あと${wait.toFixed(1)}秒` : label;
+      if (hint.textContent !== text) hint.textContent = text;
+      const disabled = !!Game.unavailable(state, move);
+      if (button.disabled !== disabled) button.disabled = disabled;
+      button.classList.toggle("cooling", wait > 0);
     }
   }
 
@@ -184,11 +190,13 @@ function battleScreen() {
       if (healed) impact(ally, "heart", `＋${healed}`);
     } else if (move === "potion") impact(ally, "heart", "全回復");
     else if (event === "caught") impact(foe, "stone", "捕獲！");
+    else if (event === "trapped") impact(ally, "miss", "撤退失敗");
   }
 
   function handle(result) {
     if (result.event === "blocked") return notify(result.text);
-    message.textContent = result.text;
+    writeMessage(message, result.text);
+    if (!reduced && !b.action) message.animate([{ opacity: 0, translate: "-50% -25%" }, { opacity: 1, translate: "-50% -50%" }], 170);
     effects(result);
     save();
     if (state.battle !== b) {
@@ -196,13 +204,16 @@ function battleScreen() {
       cancelAnimationFrame(frame);
       closePanel();
       find(".foe-stats").innerHTML = status(b.foe, b.total, b.phase);
+      if (result.event === "lost") {
+        find(".ally-stats").innerHTML = status({ ...Game.lead(state), hp: 0 });
+        ally.classList.add("fallen");
+      }
       root.inert = true;
       root.classList.add("finished");
       setTimeout(() => battleResult(result), result.event === "flee" ? 0 : 520);
       return;
     }
     if (result.event !== "hold" && result.event !== "defense") drawStats();
-    if (result.event === "enemy") clock.parentElement.style.setProperty("--window", `${guardWindow / Game.interval(b) * 100}%`);
     if (result.event !== "defense") drawTechnique();
     paint();
   }
@@ -233,6 +244,7 @@ function battleScreen() {
 
   commands.onclick = e => {
     const button = e.target.closest("[data-move]");
+    if (button?.dataset.move === "guard" && e.detail) return;
     if (button && !button.disabled) battleCommand(button.dataset.move);
   };
 
@@ -242,17 +254,32 @@ function battleScreen() {
     if (!signal.aborted && !speech.open && !panel.open && b.action === action) handle(Game.react(state, kind));
   }
 
+  function trace(e) {
+    const segment = document.createElement("i");
+    if (stroke) {
+      const dx = e.clientX - stroke.x, dy = e.clientY - stroke.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 3) return;
+      segment.className = "streak";
+      segment.style.width = `${distance + 1}px`;
+      segment.style.rotate = `${Math.atan2(dy, dx)}rad`;
+    } else segment.className = "ripple";
+    segment.style.left = `${stroke?.x ?? e.clientX}px`;
+    segment.style.top = `${stroke?.y ?? e.clientY}px`;
+    traces.append(segment);
+    setTimeout(() => segment.remove(), reduced ? 100 : 340);
+    stroke = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+
   root.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0 || signal.aborted) return;
-    if (guard.contains(e.target)) {
-      if (!guard.disabled) input("guard");
-      return;
-    }
+    stroke = null;
+    trace(e);
+    if (e.target.closest("[data-move=guard]:enabled")) return input("guard");
+    if (!field.contains(e.target)) return;
     const kind = b.action && Game.arts[b.action.move].kind;
-    if (kind && !pad.contains(e.target)) return;
     if (!kind && !Game.canDefend(b)) return;
     if (kind === "tap") return input("tap");
-    if (e.target.closest("[data-move]:enabled")) return;
     gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, action: b.action, kind };
     root.setPointerCapture(e.pointerId);
     if (kind === "hold") input("hold");
@@ -265,17 +292,25 @@ function battleScreen() {
     if (gesture.action === b.action) input(dx < 0 ? "left" : "right");
     gesture = null;
   }
-  root.onpointermove = swipe;
+  root.onpointermove = e => {
+    if (stroke?.pointer === e.pointerId && e.buttons) trace(e);
+    swipe(e);
+  };
   root.onpointerup = e => {
+    if (stroke?.pointer === e.pointerId) {
+      trace(e);
+      stroke = null;
+    }
     if (gesture?.pointer !== e.pointerId) return;
     if (gesture.kind === "hold" && b.action === gesture.action) input("release");
     else swipe(e);
     gesture = null;
   };
   root.onpointercancel = e => {
+    if (stroke?.pointer === e.pointerId) stroke = null;
     if (gesture?.pointer !== e.pointerId) return;
     if (gesture.kind === "hold" && b.action === gesture.action) input("cancel");
-    gesture = null;
+    gesture = stroke = null;
   };
 
   document.addEventListener("keydown", e => {
@@ -302,6 +337,5 @@ function battleScreen() {
 
   drawStats();
   drawTechnique();
-  clock.parentElement.style.setProperty("--window", `${guardWindow / Game.interval(b) * 100}%`);
   loop();
 }

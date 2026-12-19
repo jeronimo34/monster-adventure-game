@@ -116,7 +116,8 @@ const Sprites = (() => {
     ["#2c1920", "#623338", "#aa5140", "#ef9963", "#ff8031"],
     ["#192942", "#374f6f", "#7495b1", "#d5edf7", "#85ccff"],
     ["#271f3b", "#503862", "#8c649c", "#d6a7d7", "#e68bff"],
-    ["#302839", "#574654", "#9d7762", "#f5d796", "#ffc336"],
+    ["#200e24", "#4d2447", "#93375c", "#ffd5a0", "#ff5645"],
+    ["#121e36", "#204459", "#3a8c92", "#c7efe3", "#72ffe3"],
   ];
 
   function monster(id, phase = 0, rank = 0) {
@@ -126,7 +127,7 @@ const Sprites = (() => {
     if (cache.has(code)) return cache.get(code);
     const p = new PixelArt(80, 80);
     const { shape, area, exclusive } = Game.species(id);
-    const [shade, base, mid, rim, glow] = palettes[phase > 1 ? (phase === 2 ? 1 : 2) : area];
+    const [shade, base, mid, rim, glow] = palettes[phase === 2 ? (area === 5 ? 3 : 1) : area];
     const ink = "#090d17", ivory = "#fff1bf", bone = "#beac89", brass = "#c28749";
     const soul = exclusive ? "#87fff1" : rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : glow;
 
@@ -489,6 +490,14 @@ const Sprites = (() => {
         eye(15, 52);
         jewel(46, 33, 5);
         break;
+    }
+    if (phase === 3) {
+      p.mirror(() => {
+        for (const [x, y] of [[12, 22], [22, 34], [29, 12], [8, 48]]) {
+          p.glow("#ed204daa", x, y, 11);
+          eye(x, y);
+        }
+      });
     }
     if (exclusive) {
       p.mirror(() => {
