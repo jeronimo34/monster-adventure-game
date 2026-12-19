@@ -191,6 +191,17 @@ function battleScreen() {
     setTimeout(() => fx.remove(), 650);
   }
 
+  function captureEffect(success) {
+    const fx = document.createElement("span");
+    fx.className = `capture-fx ${success ? "capture-success" : "capture-failure"}`;
+    fx.setAttribute("aria-hidden", "true");
+    fx.innerHTML = `<span class="capture-ring"></span><span class="capture-gem">${icon("stone")}</span>
+      ${Array.from({ length: 8 }, (_, i) => `<i style="--angle:${i * 45}deg"></i>`).join("")}
+      <b>${success ? "捕獲成功！" : "捕獲失敗！"}</b>`;
+    foe.append(fx);
+    setTimeout(() => fx.remove(), 1450);
+  }
+
   function animate(actor, offsets) {
     if (reduced) return;
     actor.querySelector(".fighter").animate(offsets.map(translate => ({ translate })), { duration: 330, easing: "ease-out" });
@@ -224,7 +235,11 @@ function battleScreen() {
       }
       if (healed) impact(ally, "heart", `＋${healed}`);
     } else if (move === "potion") impact(ally, "heart", "全回復");
-    else if (event === "caught") impact(foe, "stone", "捕獲！");
+    else if (event === "caught") captureEffect(true);
+    else if (event === "command" && move === "catch") {
+      playSound("hit");
+      captureEffect(false);
+    }
     else if (event === "trapped") impact(ally, "miss", "撤退失敗");
   }
 
@@ -240,12 +255,13 @@ function battleScreen() {
       closePanel();
       find(".foe-stats").innerHTML = status(b.foe, b.total, b.phase);
       if (result.event === "lost") {
-        find(".ally-stats").innerHTML = status({ ...Game.lead(state), hp: 0 });
+        find(".ally-stats").innerHTML = status({ ...state.friends[result.defeated], hp: 0 });
         ally.classList.add("fallen");
       }
       root.inert = true;
       root.classList.add("finished");
-      setTimeout(() => battleResult(result), result.event === "flee" ? 0 : 520);
+      setTimeout(() => battleResult(result), result.event === "flee" ? 0 :
+        result.event === "caught" && !reduced ? 1450 : 520);
       return;
     }
     if (result.event !== "hold" && result.event !== "defense") drawStats();

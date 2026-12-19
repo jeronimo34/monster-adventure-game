@@ -303,6 +303,57 @@ test("致死攻撃と撤退の同時刻は全滅、着弾より１ミリ秒早�
   }
 });
 
+test("全滅時は自動交代前の出撃順に戻り、戦闘中セーブからも復元できる", () => {
+  const s = game.newGame();
+  for (const id of [2, 3]) {
+    const unit = { id, rank: 0, prefix: 0, hp: 1 };
+    s.friends[id] = unit;
+    s.seen.push(id);
+    s.party.push(id);
+  }
+  s.friends[1].hp = 1;
+  assert.ok(game.visit(s, 2, 0, 0, 0));
+  assert.equal(game.advance(s, game.remaining(s.battle))[0].event, "enemy");
+  assert.deepEqual(s.party, [2, 1, 3]);
+  const resumed = JSON.parse(JSON.stringify(s));
+  assert.ok(game.canResume(resumed));
+  assert.equal(game.advance(resumed, game.remaining(resumed.battle))[0].event, "enemy");
+  assert.deepEqual(resumed.party, [3, 1, 2]);
+  assert.equal(game.advance(resumed, game.remaining(resumed.battle))[0].event, "lost");
+  assert.deepEqual(resumed.party, [1, 2, 3]);
+  assert.ok(resumed.party.every(id => resumed.friends[id].hp === game.maxHp(resumed.friends[id])));
+  assert.ok(game.canResume(resumed));
+
+  const legacy = structuredClone(s);
+  delete legacy.battle.partyOrder;
+  game.upgradeSave(legacy);
+  assert.deepEqual(legacy.battle.partyOrder, [2, 1, 3]);
+  assert.ok(game.canResume(legacy));
+  legacy.battle.partyOrder = [2, 2, 3];
+  assert.equal(game.canResume(legacy), false);
+});
+
+test("領主の形態変化を挟んで全滅しても戦闘前の出撃順に戻る", () => {
+  const s = startBoss(4);
+  s.battle = null;
+  for (const id of [2, 3]) {
+    s.friends[id] = { id, rank: 0, prefix: 0, hp: 1 };
+    s.seen.push(id);
+    s.party.push(id);
+  }
+  s.friends[1].hp = 1;
+  assert.ok(game.visit(s, s.point + 6));
+  assert.equal(game.advance(s, game.remaining(s.battle))[0].event, "enemy");
+  assert.deepEqual(s.party, [2, 1, 3]);
+  s.battle.foe.hp = 1;
+  waitFor(s, "attack");
+  assert.equal(play(s, "attack").event, "phase");
+  assert.deepEqual(s.battle.partyOrder, [1, 2, 3]);
+  assert.ok(game.canResume(s));
+  while (s.battle) game.advance(s, game.remaining(s.battle));
+  assert.deepEqual(s.party, [1, 2, 3]);
+});
+
 test("戦力差２は直撃一発で敗北。格上にも威力は大幅に下がるがとどめを刺せる", () => {
   const s = game.newGame();
   game.reforge(s, 1, .99);

@@ -338,6 +338,7 @@ const Game = (() => {
       }
       if (!Object.hasOwn(b, "chargingArt")) b.chargingArt = null;
       if (!Object.hasOwn(b, "burnDamage")) b.burnDamage = b.burn ? Math.ceil(b.total * .1) : 0;
+      if (!Object.hasOwn(b, "partyOrder") && Array.isArray(s.party)) b.partyOrder = [...s.party];
     }
   }
 
@@ -376,7 +377,9 @@ const Game = (() => {
         [giftId, ultimateId].includes(s.candidate.id) ||
         s.candidate.hp !== maxHp(s.candidate))) return false;
     if (b === null) return true;
-    if (!b || !count(b.point) || !reachable(s, b.point) || !validUnit(b.foe) || !s.seen.includes(b.foe.id) ||
+    if (!b || !Array.isArray(b.partyOrder) || b.partyOrder.length !== s.party.length ||
+        new Set(b.partyOrder).size !== s.party.length || !b.partyOrder.every(id => s.party.includes(id)) ||
+        !count(b.point) || !reachable(s, b.point) || !validUnit(b.foe) || !s.seen.includes(b.foe.id) ||
         !b.foe.hp || !count(b.total) || b.foe.hp > b.total || !count(b.phase) || !count(b.swings) ||
         !count(b.time) || !count(b.hitAt) || b.hitAt <= b.time || !count(b.recover) ||
         ![null, "ward", "frost"].includes(b.shield) || ![null, "miss", "guard", "parry", "dodge"].includes(b.defense) ||
@@ -508,10 +511,10 @@ const Game = (() => {
     return b.phase ? 4500 - b.phase * 200 : 4800;
   }
 
-  function battle(foe, point, phase) {
+  function battle(foe, point, phase, partyOrder) {
     const b = {
       point, phase, foe, total: foe.hp, swings: 0, time: 0, recover: 0, action: null, defense: null, escapeAt: null,
-      charge: 0, chargingArt: null, ready: {}, marked: false, shield: null, burn: 0, burnDamage: 0,
+      charge: 0, chargingArt: null, ready: {}, marked: false, shield: null, burn: 0, burnDamage: 0, partyOrder: [...partyOrder],
     };
     b.hitAt = interval(b);
     return b;
@@ -532,7 +535,7 @@ const Game = (() => {
       const phase = node === 6 ? 1 : 0;
       const foe = phase ? boss(area, phase) : wild(area, node, roll, rankRoll, prefixRoll);
       if (!state.seen.includes(foe.id)) state.seen.push(foe.id);
-      state.battle = battle(foe, id, phase);
+      state.battle = battle(foe, id, phase, state.party);
     }
     return true;
   }
@@ -792,7 +795,7 @@ const Game = (() => {
       const { area } = here(state);
       if (b.phase && b.phase < areas[area].phases.length) {
         const phase = b.phase + 1;
-        state.battle = battle(boss(area, phase), b.point, phase);
+        state.battle = battle(boss(area, phase), b.point, phase, b.partyOrder);
         state.battle.time = b.time;
         state.battle.hitAt += b.time;
         state.battle.ready = { ...b.ready, [move]: b.time + art.cooldown };
@@ -869,10 +872,11 @@ const Game = (() => {
       const next = state.party.find(id => state.friends[id].hp);
       if (!next) {
         const town = areas[here(state).area].start;
+        state.party = [...b.partyOrder];
         state.battle = null;
         arrive(state, town);
         rest(state);
-        return { event: "lost", damage, text: "霧の中で意識が遠のいた……。町で目覚め、仲間の体力が戻った。" };
+        return { event: "lost", damage, defeated: hero.id, text: "霧の中で意識が遠のいた……。町で目覚め、仲間の体力が戻った。" };
       }
       setLead(state, next);
       text = `${species(hero.id).name}が倒れた！　${species(next).name}に交代。`;

@@ -1003,6 +1003,81 @@ b.right { font-size: 1.5em; }
   animation: float-away .65s ease-out forwards;
 }
 .fx-miss .flash, .fx-miss i { display: none; }
+.capture-fx {
+  --capture-color: #9cfff1;
+  position: absolute;
+  left: 50%;
+  bottom: 20%;
+  width: 82%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  pointer-events: none;
+  color: var(--capture-color);
+  filter: drop-shadow(0 0 8px currentColor);
+}
+.capture-failure { --capture-color: #ffaf8a; }
+.capture-gem, .capture-ring, .capture-fx i, .capture-fx b { position: absolute; }
+.capture-gem {
+  inset: 30%;
+  z-index: 1;
+  animation: capture-throw .55s ease-in both;
+}
+.capture-gem .icon { width: 100%; height: 100%; }
+.capture-ring {
+  inset: 12%;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 20px currentColor, 0 0 16px currentColor;
+  animation: capture-ring 1.15s .36s ease-out both;
+}
+.capture-fx i {
+  left: 48%;
+  top: 48%;
+  width: 5%;
+  height: 12%;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  rotate: var(--angle);
+  animation: capture-spark .65s .55s ease-out both;
+}
+.capture-fx b {
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  color: white;
+  font: bold clamp(17px, 2vw, 32px) var(--title);
+  text-shadow: 1px 2px 3px #02050d, 0 0 3px #000;
+  animation: capture-label .8s .55s ease-out both;
+}
+.capture-failure .capture-gem { animation: capture-break 1.15s ease-in both; }
+.capture-failure .capture-ring { border-style: dashed; }
+@keyframes capture-throw {
+  from { transform: translate(-230%, 120%) scale(.35) rotate(-120deg); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: translate(0, 0) scale(1) rotate(0); opacity: 1; }
+}
+@keyframes capture-break {
+  0% { transform: translate(-230%, 120%) scale(.35) rotate(-120deg); opacity: 0; }
+  15% { opacity: 1; }
+  48% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(35%, -35%) scale(1.7) rotate(50deg); opacity: 0; }
+}
+@keyframes capture-ring {
+  from { transform: scale(.2); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: scale(1.35); opacity: 0; }
+}
+@keyframes capture-spark {
+  from { transform: translateY(0) scale(.5); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: translateY(-500%) scale(1.2); opacity: 0; }
+}
+@keyframes capture-label {
+  from { transform: translateY(20%); opacity: 0; }
+  20%, 75% { opacity: 1; }
+  to { transform: translateY(-25%); opacity: 0; }
+}
 @keyframes shock { from { transform: scale(.1); } to { transform: scale(1.24); opacity: 0; } }
 @keyframes shard { from { transform: translateY(-20%); } to { transform: translateY(-210%) scaleY(.3); opacity: 0; } }
 @keyframes stamp { from { transform: scale(.2) rotate(-40deg); } 42% { opacity: 1; } to { transform: scale(1.2); opacity: 0; } }
