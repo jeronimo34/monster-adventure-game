@@ -22,24 +22,32 @@ function play(s, move, offset = 0) {
 
 function evade(s) {
   const b = s.battle;
-  game.advance(s, game.remaining(b) - 100);
-  assert.equal(game.react(s, game.direction(b)).defense, "dodge");
-  assert.equal(game.advance(s, 100)[0].damage, 0);
+  const before = Math.min(100, game.remaining(b));
+  game.advance(s, game.remaining(b) - before);
+  if (b.shield !== "frost") {
+    const guard = game.incoming(b).mode === "guard";
+    assert.equal(game.react(s, guard ? "guard" : game.direction(b)).defense, guard ? "parry" : "dodge");
+  }
+  assert.equal(game.advance(s, before)[0].damage, 0);
 }
 
 function waitFor(s, move) {
   const b = s.battle;
-  while (game.cooldown(b, move) >= game.remaining(b) - game.timing.warning) evade(s);
-  game.advance(s, game.cooldown(b, move));
-  if (game.unavailable(s, move)) evade(s);
+  for (let i = 0; i < 16; i++) {
+    const wait = Math.max(game.cooldown(b, move), b.recover - b.time);
+    if (wait < game.remaining(b)) game.advance(s, wait);
+    if (!game.unavailable(s, move)) return;
+    evade(s);
+  }
+  assert.fail(`${move}: ${game.unavailable(s, move)}`);
 }
 
 function capture(s, point, roll = 0, rankRoll = 0, prefixRoll = 0) {
   assert.ok(game.visit(s, point, roll, rankRoll, prefixRoll));
   const id = s.battle.foe.id;
-  for (let i = 0; !game.catchRate(s.battle) && i < 12; i++) {
+  for (let i = 0; !game.catchRate(s.battle) && i < 24; i++) {
     waitFor(s, "attack");
-    play(s, "attack", -200);
+    play(s, "attack", game.gap(s) > 0 ? 0 : -200);
   }
   waitFor(s, "catch");
   assert.equal(game.act(s, "catch", null, 0).event, "caught");
@@ -52,6 +60,23 @@ function recruit(s, ...args) {
   return id;
 }
 
+function startBoss(area) {
+  const s = game.newGame();
+  for (let i = 0; i <= area; i++) {
+    const { start } = game.areas[i];
+    if (i === game.regions.length) {
+      s.visited.push(...game.echoes.filter(id => !s.visited.includes(id)));
+      s.echo = game.echoes.length;
+    }
+    if (i) s.visited.push(start);
+    for (const node of [1, 3, 11, 4]) s.visited.push(start + node);
+    if (i < area) s.visited.push(start + 6);
+  }
+  s.point = game.areas[area].start;
+  assert.ok(game.visit(s, s.point + 6));
+  return s;
+}
+
 function defeatBoss(s, area) {
   const { start } = game.areas[area];
   const next = start + 14;
@@ -61,22 +86,22 @@ function defeatBoss(s, area) {
   assert.equal(game.act(s, "flee").event, "blocked");
   const phases = new Set();
   let result;
-  for (let i = 0; s.battle && i < 50; i++) {
+  for (let i = 0; s.battle && i < 200; i++) {
     assert.ok(game.canResume(s));
     assert.equal(game.reachable(s, next), false);
     phases.add(s.battle.phase);
-    const move = s.battle.charge === 2 ? "burst" : "attack";
-    waitFor(s, move);
-    result = play(s, move);
+    const move = ["burst", ...game.artsOf(game.lead(s).id), "attack"].find(m => !game.unavailable(s, m));
+    if (move) result = play(s, move);
+    else evade(s);
   }
-  assert.equal(result.event, "clear");
-  assert.deepEqual([...phases], area === 4 ? [1, 2, 3] : area === 5 ? [1, 2] : [1]);
+  assert.equal(result.event, "clear", `領域 ${area + 1}・第${s.battle?.phase}形態・残りHP ${s.battle?.foe.hp}`);
+  assert.deepEqual([...phases], area >= 4 ? [1, 2, 3] : [1]);
   assert.equal(s.point, start + 6);
   assert.equal(game.reachable(s, next), area < 4);
   assert.equal(game.reachable(s, next + 1), false);
 }
 
-test("本編とEXの野生120種を設定確率で抽選し、合成限定種はどの狩場にも出ない", () => {
+test("本編とEXの野生120種を設定確率で抽選し、合成限定種と贈り物はどの狩場にも出ない", () => {
   const found = new Set();
   for (const region of game.areas) {
     for (const table of Object.values(region.encounters)) {
@@ -90,13 +115,13 @@ test("本編とEXの野生120種を設定確率で抽選し、合成限定種は
     }
   }
   assert.equal(found.size, 120);
-  const possible = new Set(found);
+  const possible = new Set([...found, game.giftId]);
   for (const { parents, child } of game.recipes) {
     assert.ok(parents.every(id => possible.has(id)));
     possible.add(child);
   }
   assert.equal(possible.size, game.monsters.length);
-  for (const { id, exclusive } of game.monsters) assert.equal(found.has(id), !exclusive);
+  for (const { id, exclusive, gift } of game.monsters) assert.equal(found.has(id), !exclusive && !gift);
 });
 
 test("未開通の道、撤退、放置での全滅では先へ進めない。同戦力は直撃３回で倒れる", () => {
@@ -150,21 +175,23 @@ test("致死攻撃と撤退の同時刻は全滅、着弾より１ミリ秒早�
   }
 });
 
-test("戦力差２は直撃一発で敗北。格上にはとどめを刺せないが捕獲できる", () => {
+test("戦力差２は直撃一発で敗北。格上にも威力は大幅に下がるがとどめを刺せる", () => {
   const s = game.newGame();
   game.reforge(s, 1, .99);
   game.visit(s, 2, 0, 0.999, 0);
   const copy = structuredClone(s);
   assert.equal(game.advance(copy, game.remaining(copy.battle))[0].event, "lost");
+  const equal = structuredClone(s);
+  equal.battle.foe.rank = 0;
+  assert.ok(play(s, "attack").damage < play(equal, "attack").damage / 2);
   let hit;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; s.battle && i < 12; i++) {
     waitFor(s, "attack");
     hit = play(s, "attack");
   }
-  assert.equal(s.battle.foe.hp, 1);
-  assert.match(hit.text, /戦力差/);
-  if (game.unavailable(s, "catch")) evade(s);
-  assert.equal(game.act(s, "catch").event, "caught");
+  assert.equal(hit.event, "win");
+  assert.equal(s.friends[6], undefined);
+  recruit(s, 2, 0, .999);
   assert.ok(game.setLead(s, 6));
   assert.equal(game.strength(game.lead(s)), 3);
 });
@@ -219,17 +246,38 @@ test("公開済みの戦闘セーブは二つ名を補い、手加減を解除�
   s.seen.push(12, 101);
   delete s.battle.foe.prefix;
   delete s.battle.escapeAt;
+  delete s.battle.chargingArt;
+  delete s.battle.burnDamage;
   delete s.friends[1].prefix;
   delete s.candidate;
   delete s.echo;
   delete s.fused;
+  delete s.caught;
+  delete s.giftReceived;
   game.upgradeSave(s);
   assert.ok(game.canResume(s));
   assert.equal(s.battle.action, null);
   assert.deepEqual(s.fused, [101]);
+  assert.deepEqual(s.caught, [1, 12]);
   assert.equal(game.act(s, "attack").event, "start");
   game.upgradeSave(s);
   assert.equal(s.battle.action.move, "attack");
+});
+
+test("旧版の領主戦は残りHPの割合を保ち、再開後に再び補正されない", () => {
+  const s = startBoss(0);
+  const { battle } = s;
+  const max = battle.total;
+  battle.total = 202;
+  battle.foe.hp = 101;
+  delete s.caught;
+  game.upgradeSave(s);
+  assert.ok(game.canResume(s));
+  assert.equal(battle.foe.hp, Math.round(max / 2));
+  play(s, "attack");
+  const remaining = battle.foe.hp;
+  game.upgradeSave(s);
+  assert.equal(battle.foe.hp, remaining);
 });
 
 test("方向と時刻で回避、軽減、ジャスト防御が変わる。早押しの連打は無効", () => {
@@ -281,9 +329,10 @@ test("攻撃と捕獲はそれぞれ再使用待ち。捕獲には弱体化が�
   assert.equal(s.stone, stones);
   play(s, "attack");
   assert.equal(game.act(s, "attack").event, "blocked");
-  assert.equal(game.cooldown(s.battle, "attack"), 1100);
-  game.advance(s, 1100);
-  play(s, "attack", -200);
+  assert.ok(game.cooldown(s.battle, "attack") > game.remaining(s.battle));
+  play(s, "drain", -200);
+  assert.ok(game.cooldown(s.battle, "drain") > game.cooldown(s.battle, "attack"));
+  waitFor(s, "catch");
   assert.equal(game.act(s, "catch", null, 0.99).event, "command");
   assert.equal(s.stone, stones - 1);
   game.advance(s, 650);
@@ -293,6 +342,86 @@ test("攻撃と捕獲はそれぞれ再使用待ち。捕獲には弱体化が�
   assert.equal(game.act(s, "catch", null, 0).event, "caught");
   assert.deepEqual(s.party, [1, 6]);
   assert.ok(game.reachable(s, 3));
+});
+
+test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。瀕死でも確実ではない", () => {
+  const rates = hp => [1, 36, 56, 76, 96, 121].map(id => game.catchRate({ total: 100, foe: { id, rank: 0, hp } }));
+  const low = rates(1);
+  for (const [i, rate] of rates(50).entries()) {
+    assert.ok(rate > 0 && rate < low[i] && low[i] < 100);
+    if (i) assert.ok(low[i] < low[i - 1]);
+  }
+});
+
+test("後半の３連撃は回避・防御・上回避の順。溜め中の早押しと再開後の判定", () => {
+  const s = startBoss(4);
+  const b = s.battle;
+  assert.ok(game.guardWindow(b) < game.timing.guard);
+  assert.equal(game.incoming(b).mode, "dodge");
+  game.advance(s, game.remaining(b) - 200);
+  assert.equal(game.act(s, "guard").event, "blocked");
+  evade(s);
+  assert.equal(game.act(s, "attack").event, "blocked");
+  assert.equal(game.incoming(b).mode, "guard");
+  const restored = JSON.parse(JSON.stringify(s));
+  assert.ok(game.canResume(restored));
+  game.advance(restored, game.remaining(restored.battle) - 100);
+  assert.equal(game.react(restored, game.direction(restored.battle)).text, "回避不能！");
+  assert.equal(game.advance(restored, 100)[0].event, "lost");
+  evade(s);
+  assert.equal(game.direction(b), "up");
+  evade(s);
+  game.advance(s, game.remaining(b) - game.timing.warning - 500);
+  assert.ok(game.canDefend(b));
+  assert.equal(game.react(s, "guard").text, "早すぎる！");
+  assert.equal(game.advance(s, game.remaining(b))[0].event, "lost");
+});
+
+test("旧EX戦から第３形態へ進み、４連撃をしのいで初めて領主撃破になる", () => {
+  const s = startBoss(5);
+  const { gold } = s;
+  const { point } = s.battle;
+  for (const [oldHp, move] of [[1300, "attack"], [1500, "fang"]]) {
+    const b = s.battle, max = b.total;
+    b.total = oldHp;
+    b.foe.hp = oldHp / 2;
+    b.burn = 1;
+    b.burnDamage = oldHp / 10;
+    game.upgradeSave(s);
+    assert.ok(game.canResume(s));
+    assert.equal(b.foe.hp, max / 2);
+    b.foe.hp = 1;
+    assert.equal(play(s, move).event, "phase");
+    assert.equal(s.gold, gold);
+    assert.ok(!s.visited.includes(point));
+  }
+  const resumed = JSON.parse(JSON.stringify(s));
+  game.upgradeSave(resumed);
+  assert.ok(game.canResume(resumed));
+  assert.equal(resumed.battle.phase, 3);
+  for (const input of ["left", "up", "guard", "right"]) {
+    game.advance(resumed, game.remaining(resumed.battle) - 100);
+    assert.equal(game.react(resumed, input).defense, input === "guard" ? "parry" : "dodge");
+    assert.equal(game.advance(resumed, 100)[0].damage, 0);
+  }
+  resumed.battle.foe.hp = 1;
+  assert.equal(play(resumed, "attack").event, "clear");
+  assert.ok(resumed.visited.includes(point));
+  assert.ok(resumed.gold > gold);
+});
+
+test("星蝕には異なる技が必要。形態変化で発動した技の再使用待ちは消えない", () => {
+  const s = startBoss(4);
+  play(s, "attack");
+  waitFor(s, "attack");
+  play(s, "attack");
+  assert.equal(game.act(s, "burst").event, "blocked");
+  waitFor(s, "fang");
+  play(s, "fang");
+  waitFor(s, "burst");
+  s.battle.foe.hp = 1;
+  assert.equal(play(s, "burst").event, "phase");
+  assert.ok(game.cooldown(s.battle, "burst") > game.remaining(s.battle));
 });
 
 test("交代と霊薬は個別に再使用待ちになり、交代してもリセットされない", () => {
@@ -375,6 +504,7 @@ test("合成は先頭を含む親２体を消費し、ランダムな二つ名�
   assert.equal(game.fuse(s, 12), false);
   assert.deepEqual(s.party, [12]);
   assert.ok(!s.friends[1] && !s.friends[6]);
+  assert.deepEqual(s.caught, [1, 6]);
   recruit(s, 1, 0.45);
   game.visit(s, 0);
   assert.ok(game.fuse(s, 101, .60));
@@ -408,9 +538,16 @@ test("野生の子を捕獲しても合成先は未発見。合成後の比較�
 
 test("ショップ、町での依頼と泉の初回報酬", () => {
   const s = game.newGame();
-  s.gold = 40;
+  s.gold = 99;
+  assert.equal(game.buy(s, "stone"), false);
+  s.gold++;
   assert.ok(game.buy(s, "stone"));
+  assert.equal(s.gold, 0);
+  s.gold = 199;
   assert.equal(game.buy(s, "potion"), false);
+  s.gold++;
+  assert.ok(game.buy(s, "potion"));
+  assert.equal(s.gold, 0);
   assert.ok(game.quest(s));
   assert.equal(game.quest(s), false);
   recruit(s, 1);
@@ -424,6 +561,27 @@ test("ショップ、町での依頼と泉の初回報酬", () => {
   game.visit(s, 3);
   assert.equal(s.stone, before + 2);
   assert.equal(game.ratio(game.lead(s)), 1);
+});
+
+test("最初の町を最後に報告しても、報告済みの旧セーブでも、イオの贈り物は一度だけ", () => {
+  const s = game.newGame();
+  for (const entry of s.journey) Object.assign(entry, { wins: 3, caught: 3, quest: "done" });
+  const old = structuredClone(s);
+  delete old.caught;
+  delete old.giftReceived;
+  game.upgradeSave(old);
+  assert.ok(game.canResume(old));
+  assert.ok(game.claimGift(old));
+  s.journey[0].quest = "active";
+  assert.equal(game.claimGift(s), false);
+  assert.ok(game.quest(s));
+  assert.deepEqual(s.friends[game.giftId], old.friends[game.giftId]);
+  const restored = JSON.parse(JSON.stringify(s));
+  assert.ok(game.canResume(restored));
+  assert.equal(game.claimGift(restored), false);
+  assert.equal(game.canResume({ ...restored, giftReceived: false }), false);
+  restored.journey[4].quest = "active";
+  assert.equal(game.canResume(restored), false);
 });
 
 test("２つの封印の先だけ狩場の抽選になる。希少種・伝説種の出現率を別々に検証", () => {
@@ -440,7 +598,7 @@ test("２つの封印の先だけ狩場の抽選になる。希少種・伝説�
   assert.equal(s.stone, before + 2);
   assert.equal(game.unseal(s, 8, [0]), false);
   assert.equal(game.reachable(s, 13), false);
-  assert.ok(game.unseal(s, 8, [0, 2]));
+  assert.ok(game.unseal(s, 8, solveSudoku(0)));
   function distribution(point) {
     const counts = [0, 0, 0];
     for (let i = 0; i < 1000; i++) {
@@ -505,25 +663,70 @@ test("鬼火は再開後も続き、月祷で回復でき、燃焼だけでは�
   assert.ok(resumed.battle.foe.hp < s.battle.foe.hp);
   play(resumed, "prayer");
   assert.equal(game.ratio(game.lead(resumed)), 1);
-  play(resumed, "attack", -130);
+  play(resumed, "attack");
   evade(resumed);
   evade(resumed);
   assert.equal(resumed.battle.burn, 0);
   assert.equal(resumed.battle.foe.hp, 1);
-  assert.equal(game.act(resumed, "catch", null, 0.99).event, "caught");
+  assert.equal(game.act(resumed, "catch", null, 0.99).event, "command");
+  waitFor(resumed, "catch");
+  assert.equal(game.act(resumed, "catch", null, 0).event, "caught");
+});
+
+function solveSudoku(area) {
+  const { size, boxRows, boxCols, clues } = game.areas[area].sudoku;
+  const cells = Array.from(clues, Number);
+  const digits = Array.from({ length: size }, (_, i) => i + 1);
+  const row = i => Math.floor(i / size), col = i => i % size;
+  const peers = cells.map((_, i) => cells.map((_, j) => j).filter(j =>
+    row(i) === row(j) || col(i) === col(j) ||
+    (Math.floor(row(i) / boxRows) === Math.floor(row(j) / boxRows) && Math.floor(col(i) / boxCols) === Math.floor(col(j) / boxCols))));
+  const solutions = [];
+  function search() {
+    let index, choices;
+    for (const [i, n] of cells.entries()) {
+      if (n) continue;
+      const options = digits.filter(d => !peers[i].some(j => cells[j] === d));
+      if (!choices || choices.length > options.length) {
+        choices = options;
+        index = i;
+      }
+    }
+    if (!choices) return solutions.push(cells.slice());
+    for (const d of choices) {
+      cells[index] = d;
+      search();
+      cells[index] = 0;
+      if (solutions.length > 1) return;
+    }
+  }
+  search();
+  assert.equal(solutions.length, 1);
+  return solutions[0];
+}
+
+test("数独の正解は各祠で異なり、空欄・範囲外・重複・初期数字の変更は不可", () => {
+  const answers = new Set();
+  for (const [area, { sudoku }] of game.areas.entries()) {
+    const solution = solveSudoku(area);
+    answers.add(solution.join(""));
+    assert.ok(game.solvedSudoku(area, solution));
+    const i = sudoku.clues.indexOf("0");
+    const sparse = solution.slice();
+    delete sparse[i];
+    for (const invalid of [sparse, solution.slice(1), solution.with(i, 0), solution.with(i, 1.5),
+      solution.with(i, sudoku.size + 1), solution.with(i, solution[i + 1]), solution.map(n => n % sudoku.size + 1)]) {
+      assert.equal(game.solvedSudoku(area, invalid), false);
+    }
+  }
+  assert.equal(answers.size, game.areas.length);
 });
 
 function solveSeals(s, area) {
-  const { start, order, lamps } = game.areas[area];
-  const solutions = [];
-  for (let bits = 0; bits < 1 << lamps.size; bits++) {
-    const taps = Array.from({ length: lamps.size }, (_, i) => i).filter(i => bits & (1 << i));
-    if (game.candles(area, taps) === (1 << lamps.size) - 1) solutions.push(taps);
-  }
-  assert.equal(solutions.length, 1);
-  assert.equal(solutions[0].length, area + 2);
-  assert.equal(game.unseal(s, start + 8, [...solutions[0], 0, 0]), false);
-  assert.ok(game.unseal(s, start + 8, solutions[0]));
+  const { start, order } = game.areas[area];
+  const solution = solveSudoku(area);
+  assert.equal(game.unseal(s, start + 8, [...solution, 0, 0]), false);
+  assert.ok(game.unseal(s, start + 8, solution));
   const symbols = [...order].map(x => game.runes.indexOf(x));
   assert.deepEqual([...symbols].sort(), Array.from({ length: area + 3 }, (_, i) => i));
   assert.ok(game.unseal(s, start + 9, symbols));
@@ -543,7 +746,8 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
       assert.equal(game.visit(s, id(0)), false);
       for (const stop of [45, 8, 37]) assert.ok(game.visit(s, stop));
       assert.equal(s.echo, 0);
-      for (const stop of [45, 28, 37]) assert.ok(game.visit(s, stop));
+      for (const stop of [45, 28, 37, 37]) assert.ok(game.visit(s, stop));
+      assert.equal(s.echo, 2);
       assert.ok(game.canResume(s));
       assert.equal(game.visit(s, id(0)), false);
       assert.ok(game.visit(s, 8));
@@ -552,12 +756,24 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
     }
     assert.ok(game.visit(s, id(0)));
     assert.equal(game.quest(s), area < 5);
-    for (const node of [1, 7, 2, 12]) recruit(s, id(node));
+    game.setLead(s, recruit(s, id(1)));
+    for (const node of [7, 2, 12]) recruit(s, id(node));
     assert.equal(game.reachable(s, id(11)), false);
     solveSeals(s, area);
     assert.ok(game.visit(s, id(3)));
-    for (const node of [11, 10, 13, 4]) recruit(s, id(node));
+    for (const node of [11, 10, 13]) recruit(s, id(node));
+    game.setLead(s, recruit(s, id(4)));
     game.setLead(s, recruit(s, id(5)));
+    if (area === 5) {
+      assert.ok(s.friends[game.giftId]);
+      recruit(s, id(5), .92);
+      assert.ok(game.visit(s, id(0)));
+      assert.equal(game.claimGift(s), false);
+      assert.ok(game.fuse(s, 118, 0));
+      assert.ok(game.fuse(s, 126, 0));
+      assert.ok(game.fuse(s, game.ultimateId, 0));
+      game.setLead(s, game.ultimateId);
+    }
     defeatBoss(s, area);
     assert.equal(game.allQuestsDone(s), area === 5);
     game.visit(s, r.start);
@@ -571,16 +787,20 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
   assert.ok(game.canResume(restored));
   assert.ok(game.extraOpen(restored));
   assert.ok(game.allQuestsDone(restored));
+  assert.ok(!restored.friends[game.giftId] && !restored.friends[126]);
+  assert.equal(game.claimGift(restored), false);
+  assert.equal(game.canResume({ ...restored, giftReceived: false }), false);
+  assert.ok(game.strength(restored.friends[game.ultimateId]) > Math.max(...game.monsters.slice(0, -1).map(m => m.power + 2)));
 });
 
 test("封印を解かずに全５領域を進み、最後の第３形態を倒すまでクリアにならない", () => {
   const s = game.newGame();
   for (const [area, { start }] of game.regions.entries()) {
     assert.ok(game.visit(s, start));
-    recruit(s, start + 1);
+    game.setLead(s, recruit(s, start + 1));
     assert.ok(game.visit(s, start + 3));
     assert.equal(game.visit(s, start + 5), false);
-    recruit(s, start + 11);
+    game.setLead(s, recruit(s, start + 11, .45));
     game.setLead(s, recruit(s, start + 5));
     defeatBoss(s, area);
   }
@@ -588,7 +808,7 @@ test("封印を解かずに全５領域を進み、最後の第３形態を倒�
   assert.equal(game.extraOpen(s), false);
   assert.ok(game.visit(s, 45));
   assert.ok(game.unseal(s, 37, [2, 0, 4, 3, 1]));
-  assert.ok(game.unseal(s, 8, [0, 2]));
+  assert.ok(game.unseal(s, 8, solveSudoku(0)));
   assert.ok(game.extraOpen(s));
   assert.ok(game.canResume(s));
 });

@@ -119,16 +119,257 @@ const Sprites = (() => {
     ["#200e24", "#4d2447", "#93375c", "#ffd5a0", "#ff5645"],
     ["#121e36", "#204459", "#3a8c92", "#c7efe3", "#72ffe3"],
   ];
+  const ink = "#090d17", ivory = "#fff1bf", bone = "#beac89", brass = "#c28749";
+
+  function star(p, x, y, radius, color) {
+    p.poly(color, x, y - radius, x + 1, y - 1, x + radius, y, x + 1, y + 1,
+      x, y + radius + 1, x - 1, y + 1, x - radius, y, x - 1, y - 1);
+    p.rect("#ffffff", x, y - 1, 1, 3);
+  }
+
+  function orbit(p, x, y, rx, ry, tilt, color, front = false) {
+    for (let i = 0; i < (front ? 100 : 200); i++) {
+      const angle = i * Math.PI / 100;
+      p.rect(color, x + rx * Math.cos(angle), y + ry * Math.sin(angle) + tilt * Math.cos(angle));
+    }
+  }
+
+  function feather(p, x, y, tx, ty, [shadow, light, edge]) {
+    const dx = tx - x, dy = ty - y, length = Math.hypot(dx, dy);
+    const at = (t, d) => [x + dx * t - dy * d / length, y + dy * t + dx * d / length];
+    p.poly(ink, x, y, ...at(.38, -6), ...at(.7, -5), tx, ty, ...at(.48, 3), ...at(.2, 4));
+    p.poly(shadow, x, y, ...at(.38, -4), ...at(.7, -4), ...at(.96, 0), ...at(.33, 2));
+    p.poly(light, ...at(.18, 1), ...at(.6, -2), ...at(.74, -2), tx, ty, ...at(.52, 1));
+    p.line(edge, ...at(.45, 1), tx, ty);
+  }
+
+  // 半径を補間し、細い先端まで同じ曲線に沿って輪郭・肉・照りを重ねる。
+  function tendril(p, path, [dark, mid, light]) {
+    for (const [inset, color] of [ink, dark, mid].entries()) {
+      for (let i = 1; i < path.length; i++) {
+        const [x, y, r] = path[i - 1], [ex, ey, er] = path[i];
+        const steps = Math.max(Math.abs(ex - x), Math.abs(ey - y));
+        for (let j = 0; j <= steps; j++) {
+          const t = j / steps, radius = Math.round(r + (er - r) * t);
+          if (radius < inset) continue;
+          p.oval(color, x + (ex - x) * t, y + (ey - y) * t - (inset === 2 ? 1 : 0), radius - inset);
+        }
+      }
+    }
+    for (const [x, y, r] of path) p.rect(light, x, y - r + 1, Math.min(2, r));
+  }
+
+  function starDragon(p, phase) {
+    const red = ["#541934", "#b33555", "#ff9275"];
+    const plumes = phase === 2 ? ["#914260", "#ffb58d", ivory] : ["#6d618c", "#dbd4eb", "#fff9da"];
+    const sun = phase === 3 ? "#ff4447" : "#f6b852";
+    orbit(p, 39.5, 35, 24, 24, 0, brass);
+    if (phase >= 2) orbit(p, 39.5, 35, 26, 26, 0, sun);
+    p.mirror(() => {
+      p.poly(ink, 40, 38, 14, 21, 4, 12, 13, 35, 23, 45, 40, 54);
+      if (phase === 3) {
+        for (const [x, y] of [[10, 61], [5, 55], [2, 48]]) feather(p, 30, 40, x, y, plumes);
+      }
+      if (phase >= 2) {
+        for (const [x, y] of [[6, 47], [2, 41], [1, 34]]) feather(p, 28, 35, x, y, plumes);
+      }
+      for (const [x, y] of [[6, 36], [3, 30], [2, 22], [4, 15], [9, 10], [16, 8]]) {
+        feather(p, 28, 37, x, y, plumes);
+      }
+      for (const [x, y] of [[12, 31], [14, 25], [20, 19]]) feather(p, 31, 39, x, y, plumes);
+      p.poly(ink, 37, 33, 23, 24, 21, 9, 26, 18, 32, 21);
+      p.line(brass, 23, 15, 28, 25, 2);
+      p.line(ivory, 22, 12, 26, 21);
+      tendril(p, [[34, 41, 5], [25, 48, 4], [16, 49, 4], [10, 55, 3], [11, 62, 2], [16, 64, 2], [19, 60, 1], [16, 58, 1]], red);
+      tendril(p, [[35, 42, 5], [30, 51, 5], [23, 57, 4], [23, 64, 3], [29, 69, 2], [33, 66, 1], [31, 62, 1]], red);
+      if (phase >= 2) tendril(p, [[35, 38, 4], [24, 40, 3], [15, 46, 3], [8, 43, 2], [7, 37, 1], [10, 36, 1]], red);
+    });
+    tendril(p, [[40, 45, 6], [43, 54, 5], [37, 62, 3], [39, 68, 2], [44, 70, 1], [47, 67, 1]], red);
+    p.oval(ink, 40, 35, 17, 18);
+    p.oval("#581734", 40, 35, 15, 16);
+    p.mirror(() => {
+      p.poly(ink, 40, 11, 30, 18, 30, 26, 17, 33, 24, 41, 38, 56, 40, 39);
+      p.poly(brass, 40, 13, 32, 19, 31, 26, 21, 32, 39, 26);
+      p.line(ivory, 33, 19, 39, 14);
+      p.line(sun, 23, 39, 38, 53);
+      p.poly("#bd3645", 27, 44, 35, 45, 40, 57, 34, 49);
+      for (const [x, y] of [[21, 31], [17, 28], [14, 34]]) p.line(ink, x, y, 27, 36, 2);
+    });
+    function eye(x, y, r) {
+      const h = Math.round(r * .65);
+      p.oval(ink, x, y, r + 2, h + 2);
+      p.oval("#ff8771", x, y, r, h);
+      p.oval("#fff5d3", x, y - 1, r - 1, h - 1);
+      p.oval("#b01c42", x, y, h, h);
+      p.oval(sun, x, y, h - 1, h - 1);
+      p.oval(ink, x, y, Math.round(h * .45), h - 1);
+      p.rect("#fffafa", x - Math.round(h * .4), y - Math.round(h * .6), r > 5 ? 3 : 1, 2);
+    }
+    eye(40, 35, phase === 1 ? 11 : 14);
+    if (phase === 3) star(p, 40, 37, 4, "#ff5645");
+    eye(40, 19, 4);
+    star(p, 40, 12, 4, ivory);
+    p.mirror(() => {
+      eye(20, 33, 3);
+      if (phase >= 2) eye(15, 21, 3);
+      if (phase === 3) {
+        eye(8, 42, 3);
+        eye(31, 49, 3);
+      }
+    });
+  }
+
+  function celestialSquid(p, phase, rank) {
+    const awake = phase >= 2, eclipse = phase === 3;
+    const sea = eclipse ? ["#45152f", "#b62e42", "#ffbd48"] :
+      awake ? ["#482056", "#ac4184", "#ffaad7"] : ["#123755", "#288e9d", "#86fff3"];
+    const [dark, mid, light] = sea;
+    const pearl = rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : ivory;
+    if (phase) orbit(p, 39.5, 36, 29, 23, 0, mid);
+    if (eclipse) {
+      orbit(p, 39.5, 35, 32, 27, 0, light);
+      orbit(p, 39.5, 35, 31, 26, 0, brass);
+    }
+    p.mirror(() => {
+      // 吸盤のある長い触腕１対と、口を取り巻く腕４対。
+      const y = awake ? 8 : phase ? 17 : 25;
+      tendril(p, [[31, 44, 4], [22, 48, 3], [13, 46, 3], [7, 41, 2], [6, y + 13, 2]], sea);
+      p.poly(ink, 7, y + 18, 2, y + 10, 3, y + 4, 12, y, 11, y + 11);
+      p.poly(mid, 7, y + 15, 4, y + 7, 10, y + 2, 9, y + 11);
+      for (let i = 0; i < 3; i++) p.rect(pearl, 10 - i, y + 4 + i * 4, 2, 2);
+      if (eclipse) {
+        p.oval(ink, 8, 17, 7, 9);
+        p.oval(light, 8, 17, 5, 7);
+        p.oval(pearl, 8, 17, 4, 5);
+        p.oval(ink, 8, 17, 2, 5);
+        p.rect("#ffffff", 6, 14, 2, 2);
+        star(p, 7, 34, 3, light);
+      } else if (awake) star(p, 7, 14, 4, light);
+      tendril(p, [[29, 43, 4], [23, 51, 4], [12, 54, 3], [6, 59, 2], [9, 63, 1], [12, 61, 1]], sea);
+      tendril(p, [[33, 46, 4], [28, 55, 4], [19, 61, 3], [18, 66, 2], [22, 68, 1], [24, 65, 1]], sea);
+      tendril(p, [[37, 46, 4], [35, 56, 3], [30, 63, 3], [31, 69, 2], [35, 70, 1], [36, 67, 1]], sea);
+      tendril(p, [[39, 47, 3], [38, 55, 2], [40, 60, 2], [38, 64, 1]], sea);
+      for (const [x, y] of [[15, 55], [19, 54], [23, 52], [25, 58], [21, 61], [32, 63]]) p.rect(pearl, x, y, 2);
+      if (eclipse) {
+        p.poly(ink, 34, 18, 23, 7, 23, 16, 15, 10, 17, 25, 10, 24, 15, 41, 26, 31);
+        p.poly(brass, 33, 19, 25, 11, 26, 22, 17, 15, 20, 29, 13, 27, 16, 37, 25, 28);
+        p.line(light, 16, 13, 20, 28, 2);
+        p.line(pearl, 24, 9, 29, 18);
+        p.line(pearl, 13, 27, 16, 36);
+        star(p, 14, 54, 3, light);
+      }
+      p.poly(ink, 40, 8, 21, 21, 14, 37, 27, 33, 35, 38);
+      p.poly(dark, 38, 12, 22, 22, 16, 35, 32, 29);
+      p.poly(mid, 39, 9, 22, 21, 17, 32, 28, 23);
+      p.line(light, 22, 21, 16, 33);
+      p.line(pearl, 23, 21, 37, 11);
+    });
+    p.poly(ink, 40, 7, 51, 19, 55, 31, 53, 43, 40, 54, 26, 43, 24, 31, 28, 19);
+    p.poly(dark, 40, 9, 50, 21, 53, 32, 45, 47, 34, 47, 26, 32, 29, 21);
+    p.poly(mid, 40, 9, 48, 20, 50, 31, 38, 37, 28, 30, 31, 20);
+    p.poly(light, 40, 10, 33, 24, 29, 29, 31, 20);
+    if (phase) {
+      orbit(p, 39.5, 19, 23, 10, -5, brass, true);
+      star(p, 18, 27, 3, pearl);
+      star(p, 61, 18, 3, pearl);
+    }
+    if (eclipse) {
+      p.oval(ink, 40, 25, 13, 10);
+      p.oval(light, 40, 25, 11, 8);
+      p.oval(pearl, 40, 25, 10, 6);
+      p.oval(mid, 40, 25, 8);
+      p.oval(ink, 40, 25, 6);
+      star(p, 40, 25, 6, light);
+    } else if (awake) {
+      p.oval(ink, 40, 26, 9, 8);
+      p.oval("#ff745c", 40, 26, 7, 6);
+      p.oval(ink, 40, 26, 4, 6);
+      star(p, 40, 26, 4, pearl);
+    } else if (phase) star(p, 40, 25, 7, pearl);
+    p.mirror(() => {
+      p.oval(ink, 30, 40, 9, 8);
+      p.oval(mid, 30, 40, 7, 7);
+      p.oval(pearl, 30, 40, 6, 5);
+      p.oval(eclipse ? light : awake ? "#f43b61" : "#2cbec0", 32, 40, 4, 5);
+      p.oval(ink, 31, 40, 5, 2);
+      p.rect("#ffffff", 29, 38, 2, 2);
+      p.poly(ink, 20, 30, 37, 35, 39, 39, 28, 35);
+      p.line(light, 24, 31, 37, 35);
+      p.line(light, 32, 48, 38, 51);
+    });
+    p.poly(pearl, 36, 45, 40, 42, 43, 45, 40, 50);
+    p.line(brass, 40, 43, 40, 49);
+  }
+
+  function hatchling(p) {
+    orbit(p, 40, 17, 14, 4, 0, brass);
+    star(p, 40, 15, 4, ivory);
+    p.oval(ink, 40, 49, 15, 16);
+    p.oval("#424260", 40, 48, 13, 14);
+    p.mirror(() => {
+      for (const [x, y] of [[16, 57], [12, 52], [13, 45]]) feather(p, 32, 48, x, y, ["#8a6973", "#ffd382", ivory]);
+      p.poly(ink, 25, 38, 23, 19, 36, 28);
+      p.poly(ivory, 27, 34, 25, 23, 34, 29);
+      p.rect(brass, 31, 61, 6, 3);
+    });
+    p.oval(ink, 40, 36, 17, 13);
+    p.oval("#acafcc", 40, 36, 15, 11);
+    p.mirror(() => {
+      p.oval(ivory, 33, 37, 7, 7);
+      p.oval(ink, 34, 36, 4, 5);
+      p.rect("#95ffec", 33, 38, 3, 2);
+      p.rect("#ffffff", 32, 33, 2, 2);
+      p.line(brass, 28, 46, 38, 51, 2);
+    });
+    p.poly("#e37b36", 37, 39, 42, 39, 40, 44);
+    p.oval("#ae4625", 40, 54, 6);
+    p.oval("#ffac42", 40, 54, 4);
+    star(p, 40, 54, 4, ivory);
+  }
+
+  function dawnWhale(p) {
+    const fins = ["#456897", "#74d5d8", "#c2fff9"];
+    orbit(p, 32, 32, 23, 23, 0, brass);
+    p.poly(ink, 48, 42, 61, 34, 65, 27, 56, 18, 55, 10, 68, 19, 77, 12, 74, 26, 68, 31, 66, 45, 51, 55);
+    feather(p, 67, 29, 56, 11, fins);
+    feather(p, 67, 29, 76, 13, fins);
+    for (let i = 0; i < 4; i++) feather(p, 32, 36, 36 + i * 7, 11 + i * 5, fins);
+    p.poly(ink, 3, 47, 8, 34, 18, 27, 35, 24, 55, 35, 69, 26, 66, 45, 53, 56, 34, 63, 13, 58);
+    p.poly("#274669", 5, 45, 9, 35, 19, 29, 35, 26, 54, 37, 67, 29, 64, 43, 48, 55, 17, 55);
+    p.poly("#6dbac5", 7, 42, 12, 34, 32, 27, 48, 35, 27, 32);
+    p.poly(ivory, 6, 48, 31, 48, 59, 42, 45, 56, 31, 61, 14, 56);
+    for (let x = 12; x < 36; x += 4) p.line(brass, x, 49, x + 3, 53 + Math.round((x - 12) / 4));
+    p.line(ink, 6, 46, 28, 46, 2);
+    p.oval(ink, 27, 42, 5, 4);
+    star(p, 27, 42, 3, "#ffca63");
+    for (const [x, y] of [[36, 36], [44, 38], [52, 42], [61, 37]]) star(p, x, y, 2, "#81ffe7");
+    for (const [x, y] of [[48, 71], [59, 66], [67, 58]]) feather(p, 37, 48, x, y, fins);
+    p.poly(brass, 12, 33, 11, 18, 19, 24, 24, 12, 28, 23, 35, 18, 31, 28);
+    p.line(ivory, 13, 31, 33, 26);
+    star(p, 23, 24, 5, "#89ffe4");
+  }
 
   function monster(id, phase = 0, rank = 0) {
     const key = `${id}-${phase}`;
     if (MOD.monsters[key] || MOD.monsters[id]) return MOD.monsters[key] || MOD.monsters[id];
     const code = `${key}-${rank}`;
-    if (cache.has(code)) return cache.get(code);
+    if (!cache.has(code)) cache.set(code, drawMonster(id, phase, rank));
+    return cache.get(code);
+  }
+
+  function drawMonster(id, phase, rank) {
     const p = new PixelArt(80, 80);
+    if (phase && id === Game.regions.at(-1).boss) starDragon(p, phase);
+    else if (id === Game.areas.at(-1).boss) celestialSquid(p, phase, rank);
+    else if (id === Game.giftId) hatchling(p);
+    else if (id === Game.ultimateId) dawnWhale(p);
+    else return drawSpecies(p, id, phase, rank);
+    return p.url();
+  }
+
+  function drawSpecies(p, id, phase, rank) {
     const { shape, area, exclusive } = Game.species(id);
-    const [shade, base, mid, rim, glow] = palettes[phase === 2 ? (area === 5 ? 3 : 1) : area];
-    const ink = "#090d17", ivory = "#fff1bf", bone = "#beac89", brass = "#c28749";
+    const [shade, base, mid, rim, glow] = palettes[area];
     const soul = exclusive ? "#87fff1" : rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : glow;
 
     function jewel(x, y, r) {
@@ -417,7 +658,7 @@ const Sprites = (() => {
         break;
       case 13: // 翼獣
       case 19: // 星竜
-        wings(phase === 2 ? 5 : 12);
+        wings(12);
         p.mirror(() => {
           p.poly(ink, 39, 29, 25, 44, 28, 61, 19, 73, 33, 71, 40, 57);
           p.line(mid, 28, 44, 33, 56, 2);
@@ -431,14 +672,6 @@ const Sprites = (() => {
         });
         for (let i = 0; i < 4; i++) plate(40, 61 - i * 6, 8 + i);
         jewel(40, 50, 5);
-        if (phase >= 2) p.mirror(() => mask(17, phase === 2 ? 43 : 28, 12));
-        if (phase === 3) {
-          p.mirror(() => {
-            for (const x of [4, 10, 16]) p.poly(bone, x, 71, x + 6, 50, x + 13, 52);
-          });
-          p.poly(brass, 25, 8, 35, 15, 40, 1, 45, 15, 55, 8, 49, 22, 31, 22);
-          jewel(40, 12, 5);
-        }
         mask(40, 31, shape === 19 ? 14 : 10);
         break;
       case 15: // 蛇
@@ -491,14 +724,6 @@ const Sprites = (() => {
         jewel(46, 33, 5);
         break;
     }
-    if (phase === 3) {
-      p.mirror(() => {
-        for (const [x, y] of [[12, 22], [22, 34], [29, 12], [8, 48]]) {
-          p.glow("#ed204daa", x, y, 11);
-          eye(x, y);
-        }
-      });
-    }
     if (exclusive) {
       p.mirror(() => {
         horn(27, 24, -13, 20);
@@ -515,8 +740,7 @@ const Sprites = (() => {
         }
       });
     }
-    cache.set(code, p.url());
-    return cache.get(code);
+    return p.url();
   }
 
   return { icon, monster };

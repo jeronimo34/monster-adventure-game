@@ -15,7 +15,7 @@ const Game = (() => {
         "廃修道院", "三燭の祠", "封印の碑", "黙祷の庭", "霧の古橋", "亡者の沼", "埋葬窟"],
       inscription: "月が昇り、火が灯る。弔いの鐘は最後に鳴った。",
       order: "月火鐘",
-      candles: 0b010,
+      sudoku: { size: 4, boxRows: 2, boxCols: 2, clues: "0132200400200241" },
       species: [
         "灰牙狼 墓守の影 骨兜の蟲 弔鐘の鹿 瞑目の梟",
         "苔むす巨躯 棘耳の獣 葬羽の蛾 鎖蜘蛛 人喰い蓮",
@@ -23,6 +23,7 @@ const Game = (() => {
         "澱み蛇 吊り灯の霊 石棺亀 枯れ鱗 埋葬竜",
       ],
       boss: 4,
+      phases: [{ power: 3, hp: 158 }],
       villagers: [
         ["鐘守ロウ", "聖堂を守る鹿の角に、最初の鐘が絡んでいる。", "五つの鐘が戻り、霜の碑に星が映ったら、ここの三燭の祠にもう一度触れてくれ。地図にない道が開く。"],
         ["灰衣の薬師", "魔物の体力を半分まで削り、星の石を掲げるんだ。", "同じ魔物でも二つ名で力が違う。捕まえたら、どちらを連れていくかよく見比べるんだよ。"],
@@ -38,7 +39,7 @@ const Game = (() => {
         "廃工房", "炉心の祠", "鉄の碑", "灼熱の坑", "鎖の大橋", "燻る石庭", "炉の深淵"],
       inscription: "星は最後に落ちた。火のすぐ後で鐘が鳴り、その音を聞いてから月が昇った。",
       order: "火鐘月星",
-      candles: 0b0101,
+      sudoku: { size: 4, boxRows: 2, boxCols: 2, clues: "1040300201300000" },
       species: [
         "獄炎狼 煤の巡礼 赤錆甲 焼角の鹿 紅眼の梟",
         "熔鉱の巨躯 灰耳の獣 火葬蛾 緋糸蜘蛛 煤の花",
@@ -46,6 +47,7 @@ const Game = (() => {
         "煮え湯蛇 燻る灯霊 炉甲亀 熔岩鰭 緋晶竜",
       ],
       boss: 31,
+      phases: [{ power: 8, hp: 600 }],
       villagers: [
         ["老いた鋳師", "この炉で鋳たのは鐘じゃない。鐘に代わって泣く獣だ。", "名を打ち直せば強くも弱くもなる。二つ名を鍛え直すなら覚悟を決めな。"],
         ["錆びた仮面", "ふたつの命から、新しい命を紡ぐ。親はどちらも戻らない。", "初めは何が生まれるか分からない。野にいない魔物も、町の合成なら生まれるんだ。"],
@@ -61,7 +63,7 @@ const Game = (() => {
         "風哭の崖", "凍火の祠", "霜の碑", "氷晶洞", "白骨の橋", "吹雪の谷", "龍骨の谷"],
       inscription: "翼は中央に眠る。鐘と月、星と火はそれぞれこの順で隣り合う。月が星より先に現れた。",
       order: "鐘月翼星火",
-      candles: 0b01110,
+      sudoku: { size: 6, boxRows: 2, boxCols: 3, clues: "400610060003201360006201503006614502" },
       species: [
         "白葬狼 凍える影 霜降り甲 氷樹の鹿 蒼氷の梟",
         "雪原の巨躯 霜耳の獣 白銀蛾 氷糸蜘蛛 冬眠花",
@@ -69,6 +71,7 @@ const Game = (() => {
         "白磁の大蛇 迷い灯 霧氷亀 逆氷鰭 白嶺竜",
       ],
       boss: 56,
+      phases: [{ power: 11, hp: 610 }],
       villagers: [
         ["織り子ネム", "月の泉の残響を、ここの霜の碑に移して。解いた碑でも触れ直せるよ。", "三つ目の残響は一番古い町の鐘守が知っている。寄り道はいいけれど、三つの印の順は間違えないで。"],
         ["凍えた狩人", "碑や祠の封印を解いた先で、金色に光る獣を見た。", "等級と二つ名は別物だ。名を鍛えても、生まれ持った等級は変わらない。"],
@@ -84,7 +87,7 @@ const Game = (() => {
         "黙示の園", "宵火の祠", "月蝕の碑", "鏡の牢獄", "夢渡りの橋", "影の水路", "月下の霊廟"],
       inscription: "石は最後。鐘と石の間には二つの印。月の直後が鐘、直前が星。翼は火より先に刻め。",
       order: "星月鐘翼火石",
-      candles: 0b011001,
+      sudoku: { size: 6, boxRows: 2, boxCols: 3, clues: "000020120600030140405030203004001000" },
       species: [
         "紫電狼 宵の亡霊 月蝕甲 夢喰い鹿 影縫い梟",
         "黒曜の巨躯 幻耳の獣 夢渡り蛾 宵糸蜘蛛 魔睡蓮",
@@ -92,6 +95,7 @@ const Game = (() => {
         "悪夢の蛇 紫紺の灯霊 幽冥亀 幻影鰭 月蝕竜",
       ],
       boss: 74,
+      phases: [{ power: 14, hp: 1350 }],
       villagers: [
         ["目隠しの楽師", "最後の鐘が鳴ったら、まずこの街の月の泉へ。ひとり分、多く姿が映るはずだ。", "次は雪守の町の織り子を頼るといい。"],
         ["夢を売る女", "あんたの魔物には、それぞれ二つの戦技がある。", "戦いの最中でも交代できるよ。まだ立てる者がいればね。"],
@@ -107,7 +111,7 @@ const Game = (() => {
         "囁きの臍", "永夜の祠", "王の碑", "天蓋の裂目", "脈打つ橋", "瞳孔の淵", "深星の墓"],
       inscription: "鏡の中では、鐘の直前に星、直後に剣。鐘は中央。月の直後は翼、石の直後は火。翼は石より先。鏡の並びを逆から刻め。",
       order: "火石剣鐘星翼月",
-      candles: 0b0011100,
+      sudoku: { size: 9, boxRows: 3, boxCols: 3, clues: "365100400009000100000640020630000000000430801000501002026904083090820600000376219" },
       species: [
         "星喰狼 星屑の影 星鉄甲 天冠の鹿 虚ろな梟",
         "隕石の巨躯 星耳の獣 銀灰蛾 天糸蜘蛛 星喰花",
@@ -115,6 +119,7 @@ const Game = (() => {
         "天蓋の蛇 星守の灯霊 星環亀 銀河鰭 無明の星竜",
       ],
       boss: 100,
+      phases: [{ power: 16, hp: 410 }, { power: 17, hp: 450 }, { power: 17, hp: 430 }],
       villagers: [
         ["最後の記録官", "王が星と呼んでいたのは、こちらを覗く瞳だ。あの夜空は、一枚の瞼にすぎない。", "五つ目の鐘が鳴った後だけ、三つの残響を辿れる。最初の印は夢売りの町の楽師が歌っている。"],
         ["名もなき従者", "星竜の仮面の下には、王国のすべての窓がある。覗き返してはいけない。", "三つの姿を越えるまで休めない。薬と、仲間の支度を。"],
@@ -132,15 +137,17 @@ const Game = (() => {
       "沈んだ礼拝所", "潮の祠", "渦の碑", "空白の海溝", "鰓の橋", "硝子の礁", "淵の星座"],
     inscription: "石、翼、月はこの順で連なる。月と冠の間には星だけ。剣の直前は冠、直後は火。鐘は火より後。この並びの先頭を最後に送って刻め。",
     order: "翼月星冠剣火鐘石",
-    candles: 0b101010011,
+    sudoku: { size: 9, boxRows: 3, boxCols: 3, clues: "008700069001908004000400000053000020100064000000570000009007208700300906002090400" },
     species: [
       "潮騒狼 泡の巡礼 真珠甲 海鳴り鹿 潮目の梟", "硝子巨躯 鰭耳の獣 海蛾 螺旋蜘蛛 深海蓮",
-      "青燐蜥蜴 波の番人 沈み鳥 遠潮の翼 渦角熊", "外海の蛇 夢見る天球 深淵亀 海溝鰭 裏星竜",
+      "青燐蜥蜴 波の番人 沈み鳥 遠潮の翼 渦角熊", "外海の蛇 天球の大イカ 深淵亀 海溝鰭 裏星竜",
     ],
     boss: 122,
+    phases: [{ power: 21, hp: 650 }, { power: 22, hp: 750 }, { power: 22, hp: 800 }],
     villagers: [
-      ["渡し守", "ここは空の裏側。星が海に還るところだ。", "潮の祠では、灯りの縦と横を見な。斜めは動かない。"],
-      ["眠らぬ船医", "天球は二度目を開く。その瞳に映る前に、仲間を揃えることだ。"],
+      ["渡し守", "ここは空の裏側。星が海に還るところだ。", "潮の祠では、縦と横、それに太枠の中に同じ数字を重ねてはならない。"],
+      ["眠らぬ船医", "天球の大イカは二度、姿を変える。額の目が開いたら、三連撃に気をつけろ。",
+        "二本の触腕にも目が開いたら四連撃だ。横に避け、上に跳び、防いでから、最初と逆に避けろ。"],
     ],
     event: "水に触れた指の先で、小さな星がひとつ生まれた。",
     greeting: "朝を知った子よ。おまえの見た世界を、今度はわたしに夢見せて。",
@@ -150,9 +157,6 @@ const Game = (() => {
   const points = [], paths = [], monsters = [];
   function addRegion(region, area) {
     region.start = points.length;
-    const size = region === extra ? 9 : region.order.length;
-    const layout = size === 9 ? "grid" : size === 5 || size === 7 ? "ring" : "line";
-    region.lamps = { size, layout, limit: area + 2, goal: (1 << size) - 1 };
     if (area) paths.push([areas[area - 1].start + 6, region.start]);
     for (const [node, name] of region.places.entries()) {
       points.push({ id: points.length, area, node, name });
@@ -192,14 +196,19 @@ const Game = (() => {
   // 本編図鑑の番号（合成限定 101〜105 を含む）は変えない。
   addRegion(extra, regions.length);
   addHybrid({ name: "星潮の鯨王", shape: 18, arts: ["frost", "prayer"], pair: [106, 111], child: 118, mate: 124 }, regions.length);
+  const giftId = monsters.length + 1;
+  monsters.push({ id: giftId, name: "灯紡ぎの雛", area: 4, shape: 1, arts: ["ward", "prayer"], power: 16, gift: true });
+  const ultimateId = monsters.length + 1;
+  monsters.push({ id: ultimateId, name: "暁天の星鯨", area: 5, shape: 18, arts: ["fang", "prayer"], power: 22, exclusive: true });
+  recipes.push({ parents: [126, giftId], child: ultimateId });
   const finalCastle = regions.at(-1).start + 6;
   const echoes = [regions[3].start + 3, regions[2].start + 9, regions[0].start + 8];
   const extraOpen = s => s.visited.includes(finalCastle) && s.echo === echoes.length;
   const world = s => extraOpen(s) ? areas : regions;
 
   const items = {
-    stone: { name: "星の石", price: 40, info: "弱った魔物を捕獲する" },
-    potion: { name: "霊薬", price: 30, info: "仲間１体の体力を全回復" },
+    stone: { name: "星の石", price: 100, info: "弱った魔物を捕獲する" },
+    potion: { name: "霊薬", price: 200, info: "仲間１体の体力を全回復" },
   };
   const ranks = ["通常種", "希少種", "伝説種"];
   const prefixes = [
@@ -216,16 +225,16 @@ const Game = (() => {
   const prefix = unit => prefixes[unit.prefix];
   const nameOf = unit => prefix(unit).name + species(unit.id).name;
   const arts = {
-    attack: { name: "攻撃", icon: "spark", power: 1, kind: "tap", beats: [850], cooldown: 1500 },
-    burst: { name: "星蝕", icon: "star", power: 2.7, kind: "tap", beats: [750, 1130, 1510, 1890], cooldown: 6000 },
-    fang: { name: "連続噛みつき", hint: "３連撃", power: 2.1, kind: "tap", beats: [800, 1320, 1840], cooldown: 5200 },
-    drain: { name: "吸命", hint: "与ダメ半分回復", power: 1, kind: "hold", beats: [1350], cooldown: 5200 },
-    frost: { name: "霜縛", hint: "次の攻撃を封じる", power: 0.75, kind: "left", beats: [1050], cooldown: 8200 },
-    mark: { name: "呪印", hint: "次の技２倍", power: 0.6, kind: "tap", beats: [820, 1500], cooldown: 4800 },
-    flame: { name: "鬼火", hint: "３回燃焼", power: 0.7, kind: "right", beats: [1150], cooldown: 7000 },
-    ward: { name: "霊壁", icon: "shield", hint: "次の被害半減", power: 1, kind: "hold", beats: [1200], cooldown: 5300 },
-    rage: { name: "逆鱗", hint: "低HPで強化", power: 1.2, kind: "hold", beats: [1580], cooldown: 5300 },
-    prayer: { name: "月祷", icon: "moon", hint: "HP半分回復", power: 0, kind: "hold", beats: [1480], cooldown: 9000 },
+    attack: { name: "攻撃", icon: "spark", power: 1, kind: "tap", beats: [850], cooldown: 7000 },
+    burst: { name: "星蝕", icon: "star", power: 2.7, kind: "tap", beats: [750, 1130, 1510, 1890], cooldown: 12000 },
+    fang: { name: "連続噛みつき", hint: "３連撃", power: 2.1, kind: "tap", beats: [800, 1320, 1840], cooldown: 11000 },
+    drain: { name: "吸命", hint: "与ダメ半分回復", power: 1, kind: "hold", beats: [1350], cooldown: 11000 },
+    frost: { name: "霜縛", hint: "次の攻撃を封じる", power: 0.75, kind: "left", beats: [1050], cooldown: 15000 },
+    mark: { name: "呪印", hint: "次の技２倍", power: 0.6, kind: "tap", beats: [820, 1500], cooldown: 10000 },
+    flame: { name: "鬼火", hint: "３回燃焼", power: 0.7, kind: "right", beats: [1150], cooldown: 13000 },
+    ward: { name: "霊壁", icon: "shield", hint: "次の被害半減", power: 1, kind: "hold", beats: [1200], cooldown: 11000 },
+    rage: { name: "逆鱗", hint: "低HPで強化", power: 1.2, kind: "hold", beats: [1580], cooldown: 11000 },
+    prayer: { name: "月祷", icon: "moon", hint: "HP半分回復", power: 0, kind: "hold", beats: [1480], cooldown: 16000 },
   };
   const affinities = [
     ["fang", "drain"], ["mark", "frost"], ["ward", "rage"], ["prayer", "fang"], ["frost", "mark"],
@@ -235,7 +244,7 @@ const Game = (() => {
   ];
   const species = id => monsters[id - 1];
   const artsOf = id => species(id).arts || affinities[species(id).shape];
-  const strength = (unit, phase = 0) => phase ? (species(unit.id).area + 1) * 3 + (phase === 3 ? 1 : 0) :
+  const strength = (unit, phase = 0) => phase ? areas[species(unit.id).area].phases[phase - 1].power :
     species(unit.id).power + unit.rank;
   const baseHp = unit => 60 + 8 * strength(unit) + unit.id % 5 * 2;
   const maxHp = unit => Math.round(baseHp(unit) * (100 + prefix(unit).hp) / 100);
@@ -246,7 +255,7 @@ const Game = (() => {
   const lead = state => state.friends[state.party[0]];
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
-  const bossHpScales = area => areas[area] === extra ? [1.8, 2.3] : area === regions.length - 1 ? [1.25, 1.55, 1.9] : [1.8];
+  const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift;
 
   function friend(id, rank = 0, prefix = 0) {
     const unit = { id, rank, prefix };
@@ -257,24 +266,50 @@ const Game = (() => {
   function newGame() {
     return {
       point: 0, visited: [0], gold: 300, stone: 6, potion: 3,
-      friends: { 1: friend(1) }, party: [1], seen: [1], fused: [], candidate: null, echo: 0, battle: null,
+      friends: { 1: friend(1) }, party: [1], seen: [1], caught: [1], giftReceived: false, fused: [], candidate: null, echo: 0, battle: null,
       journey: regions.map(() => ({ wins: 0, caught: 0, quest: "new" })),
     };
   }
 
   // 公開済みの保存枠では、合成した証拠が残るのは限定種だけ。
   function upgradeSave(s) {
-    if (!s?.friends || !Array.isArray(s.seen) || Object.hasOwn(s, "fused")) return;
-    s.fused = s.seen.filter(id => species(id)?.exclusive);
-    s.candidate = null;
-    s.echo = 0;
-    for (const unit of Object.values(s.friends)) {
-      if (unit && typeof unit === "object") unit.prefix = 0;
+    if (!s?.friends || !Array.isArray(s.seen)) return;
+    if (!Object.hasOwn(s, "fused")) {
+      s.fused = s.seen.filter(id => species(id)?.exclusive);
+      s.candidate = null;
+      s.echo = 0;
+      for (const unit of Object.values(s.friends)) {
+        if (unit && typeof unit === "object") unit.prefix = 0;
+      }
+      if (s.battle?.foe && typeof s.battle.foe === "object") {
+        s.battle.foe.prefix = 0;
+        s.battle.escapeAt = null;
+        if (s.battle.action?.move === "soft") s.battle.action = null;
+      }
     }
-    if (s.battle?.foe && typeof s.battle.foe === "object") {
-      s.battle.foe.prefix = 0;
-      s.battle.escapeAt = null;
-      if (s.battle.action?.move === "soft") s.battle.action = null;
+    if (!Array.isArray(s.fused)) return;
+    const beforeCatchHistory = !Object.hasOwn(s, "caught");
+    if (beforeCatchHistory) {
+      const parents = recipes.filter(r => s.fused.includes(r.child)).flatMap(r => r.parents);
+      const owned = new Set([1, ...Object.keys(s.friends).map(Number), ...parents]);
+      s.caught = [...owned].filter(id => s.seen.includes(id) && wildSpecies(id) && !s.fused.includes(id));
+    }
+    if (!Object.hasOwn(s, "giftReceived")) s.giftReceived = s.seen.includes(giftId);
+    const b = s.battle;
+    if (b && typeof b === "object") {
+      // 旧版の領主戦と、２形態だった裏海の領主戦は残りHPの割合を引き継ぐ。
+      const twoPhaseSquid = b.foe?.id === extra.boss && b.total === [1300, 1500][b.phase - 1];
+      const phase = b.phase && areas[points[b.point]?.area]?.phases[b.phase - 1];
+      if ((beforeCatchHistory || twoPhaseSquid) && phase && Number.isSafeInteger(b.total) &&
+          Number.isSafeInteger(b.foe?.hp) && b.foe.hp > 0 && b.foe.hp <= b.total) {
+        b.foe.hp = Math.max(1, Math.round(phase.hp * b.foe.hp / b.total));
+        if (Number.isSafeInteger(b.burnDamage) && b.burnDamage <= Math.ceil(b.total * .1)) {
+          b.burnDamage = Math.min(b.burnDamage, Math.ceil(phase.hp * .1));
+        }
+        b.total = phase.hp;
+      }
+      if (!Object.hasOwn(b, "chargingArt")) b.chargingArt = null;
+      if (!Object.hasOwn(b, "burnDamage")) b.burnDamage = b.burn ? Math.ceil(b.total * .1) : 0;
     }
   }
 
@@ -297,20 +332,27 @@ const Game = (() => {
           ["new", "active", "done"].includes(c.quest) &&
           (c.quest !== "done" || c[regions[i].quest.stat] >= regions[i].quest.count))) return false;
     if (!Array.isArray(s.seen) || !s.seen.every(id => count(id) && species(id) && world(s)[species(id).area]) ||
+        !Array.isArray(s.caught) || new Set(s.caught).size !== s.caught.length || !s.caught.every(id => s.seen.includes(id) && wildSpecies(id)) ||
         !Array.isArray(s.fused) || !s.fused.every(id => s.seen.includes(id) && recipes.some(r => r.child === id)) ||
         !s.friends || Array.isArray(s.friends) || !Object.entries(s.friends).every(([key, u]) =>
           validUnit(u) && String(u.id) === key && s.seen.includes(u.id) && u.hp <= maxHp(u)) ||
         !Array.isArray(s.party) || s.party.length > 3 || new Set(s.party).size !== s.party.length ||
         !s.party.every(id => s.friends[id]?.id === id) || !lead(s)?.hp) return false;
+    const ultimate = s.fused.includes(ultimateId);
+    if (s.giftReceived !== s.seen.includes(giftId) || (s.giftReceived && !allQuestsDone(s)) ||
+        !!s.friends[giftId] !== (s.giftReceived && !ultimate) || (ultimate && !s.giftReceived) ||
+        ultimate !== s.seen.includes(ultimateId) || ultimate !== !!s.friends[ultimateId]) return false;
     const b = s.battle;
     if (s.candidate !== null && (b || !validUnit(s.candidate) || !s.friends[s.candidate.id] ||
+        [giftId, ultimateId].includes(s.candidate.id) ||
         s.candidate.hp !== maxHp(s.candidate))) return false;
     if (b === null) return true;
     if (!b || !count(b.point) || !reachable(s, b.point) || !validUnit(b.foe) || !s.seen.includes(b.foe.id) ||
         !b.foe.hp || !count(b.total) || b.foe.hp > b.total || !count(b.phase) || !count(b.swings) ||
         !count(b.time) || !count(b.hitAt) || b.hitAt <= b.time || !count(b.recover) ||
         ![null, "ward", "frost"].includes(b.shield) || ![null, "miss", "guard", "parry", "dodge"].includes(b.defense) ||
-        !count(b.charge) || b.charge > 2 || typeof b.marked !== "boolean" ||
+        !count(b.charge) || b.charge > 2 || (b.chargingArt !== null && (b.charge !== 1 || !Object.hasOwn(arts, b.chargingArt))) ||
+        typeof b.marked !== "boolean" || !count(b.burnDamage) || b.burnDamage > Math.ceil(b.total * .1) ||
         !count(b.burn) || b.burn > 3 || !b.ready || typeof b.ready !== "object" || Array.isArray(b.ready) ||
         !Object.entries(b.ready).every(([key, end]) => (Object.hasOwn(arts, key) || Object.hasOwn(utilityCooldowns, key)) && count(end)) ||
         (b.escapeAt !== null && (b.phase || b.action || !count(b.escapeAt) || b.escapeAt <= b.time ||
@@ -323,7 +365,7 @@ const Game = (() => {
     const { area, node } = here(s);
     if (node === 6) {
       return !reached.has(b.point) && b.foe.id === areas[area].boss && b.foe.rank === 0 && b.foe.prefix === 0 &&
-        b.phase > 0 && b.phase <= bossHpScales(area).length && b.total === boss(area, b.phase).hp;
+        b.phase > 0 && b.phase <= areas[area].phases.length && b.total === areas[area].phases[b.phase - 1].hp;
     }
     const table = areas[area].encounters[node];
     return b.phase === 0 && !!table && table.some(entry => entry.id === b.foe.id) && b.total === maxHp(b.foe);
@@ -344,31 +386,34 @@ const Game = (() => {
     if (!state.visited.includes(id)) state.visited.push(id);
     if (!state.visited.includes(finalCastle) || extraOpen(state)) return;
     const step = echoes.indexOf(id);
-    if (step !== -1) state.echo = step === state.echo ? step + 1 : step === 0 ? 1 : 0;
+    if (step !== -1 && step !== state.echo - 1) state.echo = step === state.echo ? step + 1 : step === 0 ? 1 : 0;
   }
 
-  function candles(area, taps) {
-    const { size, layout } = areas[area].lamps;
-    let lights = areas[area].candles;
-    for (const i of taps) {
-      for (let j = 0; j < size; j++) {
-        const distance = layout === "grid" ?
-          Math.abs(i % 3 - j % 3) + Math.abs(Math.floor(i / 3) - Math.floor(j / 3)) : Math.abs(i - j);
-        if (distance <= 1 || (layout === "ring" && distance === size - 1)) lights ^= 1 << j;
+  function solvedSudoku(area, cells) {
+    const { size, boxRows, boxCols, clues } = areas[area].sudoku;
+    if (!Array.isArray(cells) || cells.length !== size * size) return false;
+    for (let r = 0; r < size; r++) {
+      const row = new Set(), column = new Set(), box = new Set();
+      for (let c = 0; c < size; c++) {
+        const i = r * size + c, n = cells[i];
+        if (!Number.isInteger(n) || n < 1 || n > size || (clues[i] !== "0" && n !== Number(clues[i]))) return false;
+        row.add(n);
+        column.add(cells[c * size + r]);
+        const top = Math.floor(r / boxRows) * boxRows, left = (r % boxRows) * boxCols;
+        box.add(cells[(top + Math.floor(c / boxCols)) * size + left + c % boxCols]);
       }
+      if (row.size !== size || column.size !== size || box.size !== size) return false;
     }
-    return lights;
+    return true;
   }
 
   function unseal(state, id, taps) {
     if (state.battle || state.candidate || !reachable(state, id) || state.visited.includes(id)) return false;
     const { area, node } = points[id];
     if (!seals[node] || !Array.isArray(taps)) return false;
-    const { lamps, order } = areas[area];
-    const size = node === 9 ? order.length : lamps.size;
-    if (!taps.every(i => Number.isInteger(i) && i >= 0 && i < size)) return false;
-    const solved = node === 9 ? taps.map(i => runes[i]).join("") === order :
-      taps.length <= lamps.limit && candles(area, taps) === lamps.goal;
+    const { order } = areas[area];
+    const solved = node === 9 ? taps.every(i => Number.isInteger(i) && i >= 0 && i < order.length) &&
+      taps.map(i => runes[i]).join("") === order : solvedSudoku(area, taps);
     if (!solved) return false;
     arrive(state, id);
     state.stone += 2;
@@ -391,7 +436,7 @@ const Game = (() => {
 
   function boss(area, phase) {
     const unit = friend(areas[area].boss);
-    unit.hp = Math.round((64 + strength(unit, phase) * 8) * bossHpScales(area)[phase - 1]);
+    unit.hp = areas[area].phases[phase - 1].hp;
     return unit;
   }
 
@@ -403,12 +448,42 @@ const Game = (() => {
     return friend(id, legendary ? 2 : rare ? 1 : 0, encounter(prefixPool, prefixRoll));
   }
 
-  const interval = b => b.swings === 0 ? 5600 : b.phase ? 4500 - b.phase * 200 : 4800;
+  // 予兆と判定は同じ攻撃表を見る。再開時も形態と着弾済みの回数で次の一撃が決まる。
+  const slash = { mode: "either" }, sweep = { mode: "dodge" }, tracking = { mode: "guard" };
+  const delayed = { ...slash, delay: 950 };
+  const rising = { ...sweep, up: true };
+  const combo = (...attacks) => attacks.map((attack, i) => ({ ...attack, step: i + 1, hits: attacks.length }));
+  const pair = combo(sweep, sweep);
+  const flurry = combo(sweep, tracking, rising);
+  const patterns = [
+    [slash],
+    [slash, sweep, delayed],
+    [...pair, delayed, tracking],
+    [tracking, ...pair, { ...rising, delay: 1000 }, slash],
+    [...flurry, { ...tracking, delay: 1100 }, sweep],
+    [...pair, { ...rising, delay: 800 }, ...flurry, tracking],
+    [...flurry, { ...tracking, delay: 1200 }, ...pair, { ...sweep, delay: 700 }],
+    [...combo(sweep, rising, tracking, sweep), { ...tracking, delay: 1200 }, ...pair],
+  ];
+  function incoming(b) {
+    const index = points[b.point].area + Math.max(0, b.phase - 1);
+    const pattern = patterns[index];
+    return pattern[b.swings % pattern.length];
+  }
+
+  function interval(b) {
+    if (!b.swings) return 5600;
+    const attack = incoming(b);
+    const area = points[b.point].area;
+    if (attack.step > 1) return 1450 - area * 100 - Math.max(0, b.phase - 1) * 60;
+    const base = b.phase ? 4500 - b.phase * 200 : 4800;
+    return base + (attack.delay || 0);
+  }
 
   function battle(foe, point, phase) {
     const b = {
       point, phase, foe, total: foe.hp, swings: 0, time: 0, recover: 0, action: null, defense: null, escapeAt: null,
-      charge: 0, ready: {}, marked: false, shield: null, burn: 0,
+      charge: 0, chargingArt: null, ready: {}, marked: false, shield: null, burn: 0, burnDamage: 0,
     };
     b.hitAt = interval(b);
     return b;
@@ -451,9 +526,18 @@ const Game = (() => {
       chapter.quest = "done";
       state.gold += 150;
       state.stone += 3;
+      if (allQuestsDone(state)) claimGift(state);
     } else {
       return false;
     }
+
+    return true;
+  }
+
+  function claimGift(state) {
+    if (!inTown(state) || !allQuestsDone(state) || state.giftReceived || state.seen.includes(giftId)) return false;
+    state.giftReceived = true;
+    join(state, friend(giftId));
     return true;
   }
 
@@ -539,6 +623,7 @@ const Game = (() => {
     let text = `${label}を討伐。`;
     if (caught) {
       if (chapter) chapter.caught++;
+      if (!state.caught.includes(id)) state.caught.push(id);
       join(state, friend(id, rank, foe.prefix));
       text = state.candidate ? `${label}を捕獲。残す仲間を選ぼう。` : `${label}が仲間になった。`;
     }
@@ -548,7 +633,8 @@ const Game = (() => {
   function catchRate(battle) {
     const hp = battle.foe.hp / battle.total;
     if (battle.phase || hp > 0.5) return 0;
-    return Math.min(100, Math.round(135 - hp * 150));
+    const chance = 75 - strength(battle.foe) * 2.2 - battle.foe.rank * 8;
+    return Math.max(3, Math.round(chance * (1 - hp * 1.35)));
   }
 
   // 戦闘時計は表示中だけ進める。すべての予兆・入力・再使用判定は同じミリ秒基準。
@@ -557,9 +643,11 @@ const Game = (() => {
   const escapeDelay = 3000, escapeRate = 65;
   const grades = ["MISS", "かすり", "GOOD", "PERFECT"];
   const remaining = b => b.hitAt - b.time;
-  const canDefend = b => remaining(b) <= timing.warning && !b.action && !b.defense && b.shield !== "frost";
-  const charged = b => b.phase > 0 && b.swings % 3 === 2;
-  const direction = b => (b.foe.id + b.phase + b.swings) % 2 ? "left" : "right";
+  const guardWindow = b => Math.max(240, timing.guard - points[b.point].area * 35 - Math.max(0, b.phase - 1) * 20);
+  const windingUp = b => remaining(b) <= timing.warning + (incoming(b).delay || 0);
+  const canDefend = b => windingUp(b) && !b.action && !b.defense && b.shield !== "frost";
+  const charged = b => b.phase > 0 && (incoming(b).delay > 0 || b.swings % 3 === 2);
+  const direction = b => incoming(b).up ? "up" : (b.foe.id + b.phase + b.swings) % 2 ? "left" : "right";
   const cooldown = (b, move) => Math.max(0, (b.ready[move] || 0) - b.time);
   const gap = s => strength(s.battle.foe, s.battle.phase) - strength(lead(s));
   const blocked = text => ({ event: "blocked", text });
@@ -571,11 +659,11 @@ const Game = (() => {
   function unavailable(state, move) {
     const b = state.battle;
     if (!b) return "戦闘中ではない。";
-    if (move === "guard") return canDefend(b) ? "" : "今は防御できない。";
+    if (move === "guard") return canDefend(b) && incoming(b).mode !== "dodge" ? "" : "今は防御できない。";
     if (b.action) return "技の発動中。";
     if (move === "flee") return b.phase ? "領主戦では撤退できない。" : "";
     if (b.escapeAt !== null) return "撤退準備中。防御・回避か撤退取消ができる。";
-    if (remaining(b) <= timing.warning) return "敵の攻撃に備えよう。";
+    if (windingUp(b)) return "敵の攻撃に備えよう。";
     if (b.recover > b.time) return "次の行動を準備中。";
     if (cooldown(b, move)) return "まだ再使用できない。";
     const hero = lead(state);
@@ -637,39 +725,45 @@ const Game = (() => {
     hits.push(grade);
     const quality = [0, 0.45, 1, 1.2][grade];
     const power = art.power + (move === "rage" ? 1 - ratio(hero) : 0);
-    const outmatched = gap(state) >= 2;
-    const base = (24 + strength(hero) * 2.7) * damageScale(hero, b.foe) * (outmatched ? 0.65 : 1);
-    // 大きな戦力差があっても、捕獲までは狙える。
-    const floor = outmatched ? 1 : 0;
-    const damage = Math.min(b.foe.hp - floor, Math.round(base * power * (boosted ? 2 : 1) * quality / art.beats.length));
+    const disadvantage = Math.max(0, gap(state));
+    const base = (20 + strength(hero) * 2.2) * damageScale(hero, b.foe) * 0.62 ** disadvantage;
+    const damage = Math.min(b.foe.hp, grade && power ? Math.max(1, Math.round(base * power * (boosted ? 2 : 1) * quality / art.beats.length)) : 0);
     b.foe.hp -= damage;
     const healing = move === "drain" ? Math.ceil(damage / 2) : move === "prayer" ? Math.ceil(maxHp(hero) * quality / 2) : 0;
     const healed = Math.min(healing, maxHp(hero) - hero.hp);
     hero.hp += healed;
     if (grade) {
       if (move === "mark") b.marked = true;
-      if (move === "flame") b.burn = 3;
+      if (move === "flame") {
+        b.burn = 3;
+        b.burnDamage = Math.ceil(Math.min(b.total * .1, base * quality * .4));
+      }
       if (move === "frost" || move === "ward") b.shield = move;
     }
     const hit = { move, grade, damage, healed };
     if (!b.foe.hp) {
       const { area } = here(state);
-      if (b.phase && b.phase < bossHpScales(area).length) {
+      if (b.phase && b.phase < areas[area].phases.length) {
         const phase = b.phase + 1;
         state.battle = battle(boss(area, phase), b.point, phase);
+        state.battle.time = b.time;
+        state.battle.hitAt += b.time;
+        state.battle.ready = { ...b.ready, [move]: b.time + art.cooldown };
         return { ...hit, event: "phase", text: `${species(b.foe.id).name}が第${phase}形態に姿を変えた。` };
       }
       return { ...hit, ...victory(state, false) };
     }
     if (hits.length === art.beats.length) {
       b.ready[move] = b.time + art.cooldown;
-      if (b.phase && move !== "burst" && hits.some(Boolean)) b.charge = Math.min(2, b.charge + 1);
+      if (b.phase && move !== "burst" && hits.some(Boolean) && b.charge < 2 && b.chargingArt !== move) {
+        b.charge++;
+        b.chargingArt = b.charge === 1 ? move : null;
+      }
       b.action = null;
       b.recover = b.time + 400;
     }
     const amount = `${damage ? ` −${damage}` : ""}${healed ? ` HP＋${healed}` : ""}`;
-    const detail = outmatched && grade && power && b.foe.hp === 1 ? "戦力差でとどめを刺せない！" : art.name + amount;
-    return { ...hit, event: "beat", text: `${grades[grade]}　${detail}` };
+    return { ...hit, event: "beat", text: `${grades[grade]}　${art.name}${amount}` };
   }
 
   function react(state, input) {
@@ -688,10 +782,16 @@ const Game = (() => {
       return beat(state, !correct || error > timing.late ? 0 : error <= timing.perfect ? 3 : error <= timing.good ? 2 : 1);
     }
     const left = remaining(b);
-    if (!canDefend(b) || !["left", "right", "guard"].includes(input)) return blocked("今は防御できない。");
-    if (left > timing.guard || (input !== "guard" && input !== direction(b))) {
+    if (!canDefend(b) || !["left", "right", "up", "guard"].includes(input)) return blocked("今は防御できない。");
+    const mode = incoming(b).mode;
+    let error;
+    if (left > guardWindow(b)) error = "早すぎる！";
+    else if (input === "guard" && mode === "dodge") error = "防御不能！";
+    else if (input !== "guard" && mode === "guard") error = "回避不能！";
+    else if (input !== "guard" && input !== direction(b)) error = "方向が違う！";
+    if (error) {
       b.defense = "miss";
-      return { event: "defense", text: left > timing.guard ? "早すぎる！" : "逆方向！" };
+      return { event: "defense", text: error };
     }
     b.defense = input !== "guard" ? "dodge" : left <= timing.parry ? "parry" : "guard";
     const text = { dodge: "回避！", guard: "防御！", parry: "ジャスト防御！" }[b.defense];
@@ -710,7 +810,7 @@ const Game = (() => {
     hero.hp -= damage;
     let text = avoided ? (frozen ? "霜縛で攻撃を封じた。" : "攻撃をしのいだ！") : `被ダメージ ${damage}`;
     if (b.burn) {
-      const burn = Math.min(b.foe.hp - 1, Math.ceil(b.total * 0.1));
+      const burn = Math.min(b.foe.hp - 1, b.burnDamage);
       b.foe.hp -= burn;
       b.burn--;
       if (burn) text += `　燃焼 ${burn}`;
@@ -766,10 +866,10 @@ const Game = (() => {
   }
 
   return {
-    regions, areas, world, extraOpen, finalCastle, points, paths, here, progress, reachable, visit, seals, runes, candles, unseal, encounter,
+    regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
     monsters, species, ranks, strength, maxHp, ratio, lead, setLead, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
-    newGame, upgradeSave, canResume, items, buy, rest, quest, allQuestsDone, heal, escapeDelay, escapeRate,
-    arts, artsOf, timing, grades, interval, remaining, canDefend, direction, cooldown, gap, unavailable,
+    newGame, upgradeSave, canResume, items, buy, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
+    arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,
     act, react, advance, catchRate, charged,
   };
 })();

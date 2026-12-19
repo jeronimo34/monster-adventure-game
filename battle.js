@@ -16,12 +16,15 @@ function battleScreen() {
       <div class="battle-stats foe-stats night"></div>
       <div class="actor ally">${stage}</div>
       <div class="battle-stats ally-stats night"></div>
-      <p class="feedback" role="status">技を選んで、金の輪に合わせよう。</p>
+      <p class="feedback" role="status">技を選び、指はそのまま下のパッドで入力。</p>
       <button class="timing" hidden></button>
       <div class="threat" role="status" hidden></div>
       <div class="escape" hidden></div>
     </div>
-    <div class="combat"><div class="commands"></div></div>
+    <div class="combat"><div class="controls">
+      <div class="commands"></div>
+      <div class="input-pad" hidden aria-hidden="true"></div>
+    </div></div>
     <div class="traces" aria-hidden="true"></div>
   </section>`;
 
@@ -30,11 +33,14 @@ function battleScreen() {
   const ally = find(".ally"), foe = find(".foe");
   const field = find(".field"), threat = find(".threat"), escape = find(".escape");
   const message = find(".feedback"), commands = find(".commands"), pad = find(".timing"), traces = find(".traces");
+  const combat = find(".combat"), inputPad = find(".input-pad");
   const controller = new AbortController();
   const { signal } = controller;
   const reduced = reducedMotion.matches;
-  const directions = { left: "←", right: "→" };
-  const { warning, guard: guardWindow, perfect } = Game.timing;
+  const directions = { left: "←", right: "→", up: "↑" };
+  const sides = { left: "左", right: "右", up: "上" };
+  const dodgeOffsets = { left: "-98% -13%", right: "-2% -13%", up: "-50% -46%" };
+  const { warning, perfect } = Game.timing;
   let last = Math.floor(performance.now()), frame, gesture, stroke, activeId, buttons, notes;
   if (b.action) b.action.heldAt = null;
 
@@ -48,7 +54,7 @@ function battleScreen() {
     const art = Game.arts[move];
     let hint = art.kind === "tap" ? (art.beats.length > 1 ? `${art.beats.length}拍` : "タップ") :
       art.kind === "hold" ? "長押し" : `${directions[art.kind]} スワイプ`;
-    if (move === "burst") hint = `${b.charge} / 2`;
+    if (move === "burst") hint = b.charge === 2 ? "４連撃" : `異なる技 ${b.charge}/2`;
     return command(move, art.icon || move, art.name, hint, move === "burst" && b.charge === 2);
   }
 
@@ -73,6 +79,10 @@ function battleScreen() {
     return `<span class="swipe ${direction}" aria-hidden="true"><i></i><i></i><i></i></span>`;
   }
 
+  function showPad(symbol, label, prompt) {
+    inputPad.innerHTML = `<span class="pad-ring">${icon(symbol)}</span><span><small>${label}</small>${prompt}</span>`;
+  }
+
   function drawTechnique() {
     pad.hidden = !b.action;
     if (!buttons || !b.action) drawCommands();
@@ -81,6 +91,8 @@ function battleScreen() {
     const { name, kind, beats } = Game.arts[move];
     const prompt = kind === "tap" ? "輪でタップ" : kind === "hold" ?
       (heldAt === null ? "長押し → 輪で離す" : "輪で離す！") : `輪で${kind === "left" ? "左" : "右"}にスワイプ`;
+    const progress = beats.length > 1 ? `　${grades.length + 1} / ${beats.length}` : "";
+    showPad(Game.arts[move].icon || move, name + progress, `${directions[kind] || ""} ${prompt}`);
     const scale = 71 / Math.max(1000, beats[0]);
     pad.classList.toggle("holding", heldAt !== null);
     pad.innerHTML = `<span class="cue"><small>${name}</small>${prompt}${directions[kind] ? guide(kind) : ""}</span>
@@ -104,31 +116,45 @@ function battleScreen() {
       b.marked ? "<span>呪印 ×2</span>" : "", b.burn ? `<span>燃焼 ${b.burn}</span>` : "",
       b.shield ? `<span>${Game.arts[b.shield].name}</span>` : "",
     ];
-    find(".foe-stats").innerHTML = `${status(b.foe, b.total, b.phase)}<span class="effects">${effects.join("")}</span>`;
+    find(".foe-stats").innerHTML = `${status(b.foe, b.total, b.phase)}${!boss && state.caught.includes(b.foe.id) ? '<span class="captured">捕獲済み</span>' : ""}<span class="effects">${effects.join("")}</span>`;
     find(".ally-stats").innerHTML = status(hero) + (state.party.length > 1 ?
       `<span class="team">${state.party.map(id => pet(id, state.friends[id].hp ? "" : "tired")).join("")}</span>` : "");
   }
 
   function paint() {
     const left = Game.remaining(b);
-    const soon = left <= warning;
-    const now = left <= guardWindow;
+    const soon = Game.windingUp(b);
+    const waiting = soon && left > warning;
+    const now = left <= Game.guardWindow(b);
     if (soon && panel.open) closePanel();
     const imminent = Game.canDefend(b);
     const windup = soon && b.shield !== "frost" && !b.defense;
     foe.classList.toggle("windup", windup);
+    foe.classList.toggle("delaying", windup && waiting);
     root.classList.toggle("strike", imminent && now);
-    if (windup) foe.style.setProperty("--closing", left / warning);
+    if (windup) foe.style.setProperty("--closing", Math.min(left / warning, 1));
     message.hidden = imminent || !!b.action;
     threat.hidden = !imminent;
+    inputPad.hidden = !b.action && !imminent;
+    inputPad.classList.toggle("defending", imminent);
     if (imminent) {
+      const attack = Game.incoming(b);
       const side = Game.direction(b);
-      const cue = `${b.swings}-${now}`;
+      const cue = `${b.swings}-${waiting}-${now}`;
       if (threat.dataset.cue !== cue) {
         threat.dataset.cue = cue;
-        threat.innerHTML = `<strong>${Game.charged(b) ? "大技！" : ""}${now ? "今！" : "金色で回避"}</strong>
-          <span class="cue">${guide(side)}${side === "left" ? "左" : "右"}へスワイプ / 防御</span>`;
+        const group = attack.hits ? `${attack.hits}連撃 ${attack.step}/${attack.hits}　` : "";
+        const when = waiting ? "溜め…待て" : now ? "今！" : "金色で！";
+        const guard = attack.mode === "guard";
+        const dodge = attack.mode === "dodge";
+        const response = guard ? "追尾・防御のみ" : `${sides[side]}へスワイプ${dodge ? "・防御不可" : " / 防御"}`;
+        threat.innerHTML = `<strong>${group}${Game.charged(b) ? "大技 " : ""}${when}</strong>
+          <span class="cue">${guard ? icon("shield") : guide(side)}${response}</span>`;
+        showPad(guard ? "shield" : "wing", group + when,
+          guard ? "タップで防御" : `${directions[side]} ${sides[side]}へスワイプ${dodge ? "" : " / 防御"}`);
       }
+      inputPad.classList.toggle("on-beat", now);
+      inputPad.style.setProperty("--distance", Math.min(1, Math.max(0, (left - Game.guardWindow(b)) / 900)));
     }
     escape.hidden = b.escapeAt === null;
     if (!escape.hidden) {
@@ -137,6 +163,9 @@ function battleScreen() {
     }
     if (b.action) {
       const elapsed = b.time - b.action.start;
+      const until = notes[b.action.grades.length].beat - elapsed;
+      inputPad.classList.toggle("on-beat", Math.abs(until) <= perfect);
+      inputPad.style.setProperty("--distance", Math.min(1, Math.max(0, until / 800)));
       for (const { el, beat, scale } of notes) {
         if (el.hidden) continue;
         el.style.left = `${22 + (beat - elapsed) * scale}%`;
@@ -145,7 +174,8 @@ function battleScreen() {
     }
     for (const { button, move, hint, label } of buttons) {
       const wait = Math.ceil(Game.cooldown(b, move) / 100) / 10;
-      const text = wait ? `あと${wait.toFixed(1)}秒` : label;
+      const text = wait ? `あと${wait.toFixed(1)}秒` :
+        move === "guard" && imminent && Game.incoming(b).mode === "dodge" ? "防御不可" : label;
       if (hint.textContent !== text) hint.textContent = text;
       const disabled = !!Game.unavailable(state, move);
       if (button.disabled !== disabled) button.disabled = disabled;
@@ -178,7 +208,7 @@ function battleScreen() {
         animate(ally, ["-50% 0", "-68% -5%", "-44% 0", "-50% 0"]);
       }
     } else if (event === "defense" && defense) {
-      if (defense === "dodge") animate(ally, ["-50% 0", Game.direction(b) === "left" ? "-98% -13%" : "-2% -13%", "-50% 0"]);
+      if (defense === "dodge") animate(ally, ["-50% 0", dodgeOffsets[Game.direction(b)], "-50% 0"]);
       impact(ally, defense === "dodge" ? "wing" : "shield", result.text);
     } else if (grade !== undefined) {
       if (!grade) impact(foe, "miss", "MISS");
@@ -222,7 +252,7 @@ function battleScreen() {
     const now = Math.floor(performance.now());
     const delta = now - last;
     last = now;
-    if (signal.aborted || document.hidden || speech.open) return;
+    if (signal.aborted || document.hidden || screenRoot.inert || speech.open) return;
     const events = Game.advance(state, delta);
     if (events.length) handle(events.at(-1));
   }
@@ -244,14 +274,16 @@ function battleScreen() {
 
   commands.onclick = e => {
     const button = e.target.closest("[data-move]");
-    if (button?.dataset.move === "guard" && e.detail) return;
-    if (button && !button.disabled) battleCommand(button.dataset.move);
+    if (!button || button.disabled) return;
+    const move = button.dataset.move;
+    if (e.detail && (Game.arts[move] || move === "guard")) return;
+    battleCommand(move);
   };
 
   function input(kind) {
-    const action = b.action;
+    const action = b.action, swing = b.swings;
     sync();
-    if (!signal.aborted && !speech.open && !panel.open && b.action === action) handle(Game.react(state, kind));
+    if (!signal.aborted && !speech.open && !panel.open && b.action === action && b.swings === swing) handle(Game.react(state, kind));
   }
 
   function trace(e) {
@@ -275,21 +307,32 @@ function battleScreen() {
     if (!e.isPrimary || e.button !== 0 || signal.aborted) return;
     stroke = null;
     trace(e);
-    if (e.target.closest("[data-move=guard]:enabled")) return input("guard");
-    if (!field.contains(e.target)) return;
-    const kind = b.action && Game.arts[b.action.move].kind;
-    if (!kind && !Game.canDefend(b)) return;
-    if (kind === "tap") return input("tap");
-    gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, action: b.action, kind };
+    if (!field.contains(e.target) && !combat.contains(e.target)) return;
+    const move = e.target.closest("[data-move]:enabled")?.dataset.move;
+    if (move && !Game.arts[move] && move !== "guard") return;
+    if (!move && !b.action && !Game.canDefend(b)) return;
+    // 技の選択から指を離さなくても、押したまま長押し・スワイプへ移れる。
     root.setPointerCapture(e.pointerId);
+    if (move === "guard") return input("guard");
+    if (move) {
+      battleCommand(move);
+      if (!b.action || signal.aborted) return;
+    }
+    const kind = b.action && Game.arts[b.action.move].kind;
+    if (kind === "tap") {
+      if (!move) input("tap");
+      return;
+    }
+    gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, action: b.action, swing: b.swings, kind, move };
     if (kind === "hold") input("hold");
   };
 
   function swipe(e) {
     if (!gesture || gesture.pointer !== e.pointerId || gesture.kind === "hold") return;
-    const dx = e.clientX - gesture.x;
-    if (Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(e.clientY - gesture.y)) return;
-    if (gesture.action === b.action) input(dx < 0 ? "left" : "right");
+    const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    if ((horizontal ? Math.abs(dx) : -dy) < 32) return;
+    if (gesture.action === b.action && gesture.swing === b.swings) input(horizontal ? (dx < 0 ? "left" : "right") : "up");
     gesture = null;
   }
   root.onpointermove = e => {
@@ -302,8 +345,20 @@ function battleScreen() {
       stroke = null;
     }
     if (gesture?.pointer !== e.pointerId) return;
-    if (gesture.kind === "hold" && b.action === gesture.action) input("release");
-    else swipe(e);
+    if (gesture.kind === "hold" && b.action === gesture.action) {
+      sync();
+      if (!signal.aborted && b.action === gesture.action) {
+        // 最初の短いタップは選択だけ。続けて押し直す従来の操作も受け付ける。
+        if (gesture.move && b.time - b.action.start < 260) {
+          b.action.heldAt = null;
+          drawTechnique();
+          save();
+        } else input("release");
+      }
+    } else {
+      swipe(e);
+      if (gesture && !gesture.action && b.swings === gesture.swing && Game.incoming(b).mode !== "dodge") input("guard");
+    }
     gesture = null;
   };
   root.onpointercancel = e => {
@@ -315,10 +370,10 @@ function battleScreen() {
 
   document.addEventListener("keydown", e => {
     if (speech.open || panel.open || (!b.action && !Game.canDefend(b))) return;
-    if (!["Space", "Enter", "ArrowLeft", "ArrowRight"].includes(e.code)) return;
+    if (!["Space", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (e.code.startsWith("Arrow")) input(e.code === "ArrowLeft" ? "left" : "right");
+    if (e.code.startsWith("Arrow")) input(e.code.slice(5).toLowerCase());
     else if (!b.action) input("guard");
     else input(Game.arts[b.action.move].kind === "hold" ? "hold" : "tap");
   }, { signal });

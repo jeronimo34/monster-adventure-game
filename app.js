@@ -7,7 +7,7 @@ const speech = document.getElementById("speech");
 const sentence = document.getElementById("sentence");
 const phrase = document.getElementById("phrase");
 const notice = document.getElementById("notice");
-const storageKey = "monster-adventure-game:3";
+const storageKey = document.currentScript.dataset.saveKey || "monster-adventure-game:3";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let saveIssue = "";
 let noticeTimer;
@@ -141,7 +141,8 @@ const image = (src, cls = "") => `<img src="${src}" class="${cls}" alt="" dragga
 const icon = name => image(Sprites.icon(name), `icon ${name}`);
 function pet(id, cls = "", phase = 0, rank = state.friends[id]?.rank || 0) {
   const shape = Game.species(id).shape;
-  const idle = [1, 4, 7, 12, 13, 16].includes(shape) ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
+  const floating = [1, 4, 7, 12, 13, 16].includes(shape) || id === Game.ultimateId || (phase && finalArea());
+  const idle = floating ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
   return image(Sprites.monster(id, phase, rank), `pet ${idle} rank-${rank} ${cls}`);
 }
 const land = (area, node) => image(Scenery.island(area, node), "land");
@@ -170,14 +171,17 @@ function mapNode({ id, area, node, name }) {
   const unlocked = Game.reachable(state, id);
   const visited = state.visited.includes(id);
   const wild = !!Game.areas[area].encounters[node];
+  const imprint = Game.echoes.indexOf(id);
+  const echo = imprint >= 0 && imprint < state.echo;
   const mark = current ? "" : visited ? "check" : node === 6 ? "crown" : !unlocked ? "lock" : "";
   const description = current ? "現在地" : !unlocked ? "未開通" : visited ? "踏破済み" : wild ? "未探索" :
     Game.seals[node] ? "封印" : node === 6 ? "領主" : node === 0 ? "町" : "回復";
   return `<button class="node ${current ? "current" : ""} ${unlocked ? "" : "locked"}"
-    data-do="visit" data-id="${id}" aria-label="${name}（${description}）">
+    data-do="visit" data-id="${id}" aria-label="${name}（${description}${echo ? `・残響の印 ${imprint + 1}` : ""}）">
     ${land(area, node)}
     ${current ? `<span class="pointer"></span>${pet(Game.lead(state).id, "traveler")}` : ""}
     ${wild && !visited ? '<span class="mystery" aria-hidden="true">?</span>' : ""}
+    ${echo ? `<span class="echo-mark" aria-hidden="true">${icon("star")}印 ${imprint + 1}</span>` : ""}
     <span class="place">${mark ? icon(mark) : ""}${name}</span>
   </button>`;
 }
@@ -193,11 +197,12 @@ function mapScreen() {
   const open = areas.map(r => Game.reachable(state, r.start));
   const total = areas.reduce((n, r) => n + r.places.length, 0);
   const bells = Game.regions.filter(r => state.visited.includes(r.start + 6)).length;
+  const progress = state.visited.includes(Game.finalCastle) ? `残響の印 ${state.echo} / ${Game.echoes.length}` : `鐘 ${bells} / ${Game.regions.length}`;
   screenRoot.innerHTML = `
     <header class="hud">
-      <button class="region night" data-do="center" aria-label="地図を現在地に戻す">
+      <button class="region night" data-do="center" aria-label="地図を現在地に戻す。${region().name}、${progress}">
         ${icon("compass")}
-        <span><small>鐘 ${bells} / ${Game.regions.length}　踏破 ${state.visited.length} / ${total}</small><b>${region().name}</b></span>
+        <span><small>${progress}　踏破 ${state.visited.length} / ${total}</small><b>${region().name}</b></span>
       </button>
       <div class="tools">
         <button class="resources night" data-do="bag">${wallet()}${stones()}</button>
@@ -389,10 +394,12 @@ panel.addEventListener("click", e => { if (e.target === panel) closePanel(); });
 panel.addEventListener("cancel", e => { if (state.candidate) e.preventDefault(); });
 panel.addEventListener("close", syncMusic);
 
-function keeper() {
+function keeper(breaking = false) {
   const revealed = Game.allQuestsDone(state);
-  return `<span class="io ${revealed ? "revealed" : ""}" role="img" aria-label="${revealed ? "メガネを外した" : "ぐるぐる丸メガネの"}イオ">
-    <span class="lantern"></span><span class="glint"></span>
+  const shards = breaking ? Array.from({ length: 16 }, (_, i) =>
+    `<i style="--angle:${i * 45}deg;left:${i < 8 ? 43 : 54}%"></i>`).join("") : "";
+  return `<span class="io ${revealed ? "revealed" : ""} ${breaking ? "shattering" : ""}" role="img" aria-label="${revealed ? "メガネを外した" : "ぐるぐる丸メガネの"}イオ">
+    <span class="lantern"></span><span class="glint"></span>${breaking ? `<span class="shards" aria-hidden="true">${shards}</span>` : ""}
   </span>`;
 }
 
@@ -460,8 +467,21 @@ function questSheet(inTown) {
     <div class="reward">報酬 ${icon("coin")}150 G ${icon("stone")}× 3</div>
     <button class="tile wide accent" data-do="${action}" data-id="${region().start}"
       ${done || (status === "active" && !questReady()) ? "disabled" : ""}>${label}</button>
+    ${inTown && Game.allQuestsDone(state) && !state.giftReceived ? '<button class="tile wide accent" data-do="claimGift">イオから特別な仲間を受け取る</button>' : ""}
     ${inTown ? "" : '<button class="plain" data-do="home">町でイオに会う</button>'}
   </div>`, { back: inTown ? "town" : null, town: inTown });
+}
+
+function presentGift(breaking) {
+  sheet("五つの灯", `<div class="gift">
+    ${keeper(breaking && !reducedMotion.matches)}
+    <div>
+      <p>「ああ、朝ってこんな色だったのね。<br>五つの灯から生まれたこの子を、あなたに」</p>
+      ${specimen(state.friends[Game.giftId])}
+      <p class="note">イオからの贈り物は一度きり。最強の魔物を生む合成に必要です。</p>
+      <button class="tile wide accent" data-do="party">仲間を見る</button>
+    </div>
+  </div>`, { back: "town", town: true });
 }
 
 function bonuses(trait) {
@@ -505,7 +525,7 @@ function fusion() {
       const learned = state.fused.includes(child);
       const ready = parents.every(id => state.friends[id]);
       const pair = parents.map(id => `<span class="${state.friends[id] ? "" : "missing"}">
-        ${pet(id)}${Game.species(id).name}<small>${state.friends[id] ? epithet(Game.prefix(state.friends[id])) : "未加入"}</small>
+        ${state.seen.includes(id) ? `${pet(id)}${Game.species(id).name}` : '<b class="unknown">？</b>'}<small>${state.friends[id] ? epithet(Game.prefix(state.friends[id])) : state.seen.includes(id) ? "未加入" : "未発見"}</small>
       </span>`).join("<b>＋</b>");
       return `<div class="recipe">
         <div class="pair">${pair}<b>→</b><span>${learned ? `${pet(child)}${result.name}<small>戦力 ${result.power}</small>` :
@@ -515,7 +535,7 @@ function fusion() {
         </button>
       </div>`;
     });
-  sheet("魔物合成", `<p class="note">親の２体は失われます。初めての組み合わせは、生まれるまでのお楽しみ。</p>${cards.join("")}`,
+  sheet("魔物合成", `<p class="note">親の２体は失われます。未発見の親と、まだ合成したことのない子は「？」で表示します。</p>${cards.join("")}`,
     { back: "town", town: true });
 }
 
@@ -523,6 +543,7 @@ function previewFuse(id) {
   const { parents } = Game.recipes.find(r => r.child === id);
   const result = state.fused.includes(id) ? Game.species(id).name : "？";
   sheet(`合成先　${result}`, `<p class="danger">この２体はパーティからも消え、元に戻せません。</p>
+    ${parents.includes(Game.giftId) ? '<p class="danger">灯紡ぎの雛は一度きりの贈り物です。合成後にもう一度受け取ることはできません。</p>' : ""}
     ${parents.map(p => specimen(state.friends[p])).join("")}
     <p>子の二つ名はランダムです。仲間と同種なら残す１体を選べます。</p>
     <button class="tile wide accent" data-do="fuse" data-id="${id}">親２体を消費して合成</button>
@@ -562,12 +583,12 @@ function party(mode = "leader") {
 let dexPage = 0;
 function dex(page) {
   dexPage = page;
-  const entries = Game.monsters.filter(m => m.area === page).map(({ id, name, exclusive }) => {
-    const owned = Boolean(state.friends[id]);
+  const entries = Game.monsters.filter(m => m.area === page).map(({ id, name, exclusive, gift }) => {
     const seen = state.seen.includes(id);
     return `<button class="entry" data-do="species" data-id="${id}">
-      <small>${String(id).padStart(3, "0")}</small>${owned ? icon("check") : ""}
-      ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : exclusive ? "合成限定" : "未発見"}</span>
+      <small>${gift ? "★" : String(id).padStart(3, "0")}</small>${state.friends[id] ? icon("check") : ""}
+      ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : exclusive ? "合成限定" : gift ? "贈り物" : "未発見"}</span>
+      ${state.caught.includes(id) ? '<span class="captured">捕獲済み</span>' : ""}
     </button>`;
   });
   sheet(`図鑑　${Object.keys(state.friends).length} / ${catalogSize()}`, `
@@ -575,16 +596,18 @@ function dex(page) {
       <button class="tile compact" aria-label="前の領域" data-do="prev">‹</button>
       ${world()[page].name}
       <button class="tile compact" aria-label="次の領域" data-do="next">›</button>
-    </div><div class="entries">${entries.join("")}</div>`, { style: "dex" });
+    </div><p class="dex-key"><span>${icon("check")} 現在の仲間</span><span><b class="captured">捕獲済み</b> これまでに捕獲</span></p>
+    <div class="entries">${entries.join("")}</div>`, { style: "dex" });
 }
 
 function details(id) {
-  const { name, exclusive, power } = Game.species(id);
+  const { name, exclusive, gift, power } = Game.species(id);
   const seen = state.seen.includes(id);
   const home = world()[dexPage];
-  const title = `No.${String(id).padStart(3, "0")}　${seen ? name : "未発見"}`;
+  const title = `${gift ? "★" : `No.${String(id).padStart(3, "0")}`}　${seen ? name : "未発見"}`;
+  const origin = gift ? "イオの依頼をすべて報告すると一度だけもらえる魔物" : exclusive ? "町の魔物合成でのみ生まれる魔物" : "";
   if (!seen) {
-    sheet(title, `<div class="summary"><span class="unknown">?</span>${exclusive ? "町の魔物合成でのみ生まれる魔物" : "まだ出会っていない魔物"}</div>`, { back: "backDex" });
+    sheet(title, `<div class="summary"><span class="unknown">?</span>${origin || "まだ出会っていない魔物"}</div>`, { back: "backDex" });
     return;
   }
   const habitats = [];
@@ -596,10 +619,10 @@ function details(id) {
   }
   const unit = state.friends[id];
   sheet(title, `<div class="summary">${pet(id)}
-    <h3>${unit ? `<span class="rank-${unit.rank}">${Game.ranks[unit.rank]} ・ 仲間</span>` : "発見済み"}　戦力 ${unit ? Game.strength(unit) : power}</h3>
+    <h3>${unit ? `<span class="rank-${unit.rank}">${Game.ranks[unit.rank]} ・ 仲間</span>` : "発見済み"}${state.caught.includes(id) ? " ・ 捕獲済み" : ""}　戦力 ${unit ? Game.strength(unit) : power}</h3>
     ${unit ? `<p>${unitName(unit)}　${bonuses(Game.prefix(unit))}</p>` : ""}
     ${Game.artsOf(id).map(key => `<p>${Game.arts[key].name}　${Game.arts[key].hint}</p>`).join("")}
-    ${exclusive ? '<h3 class="exclusive">合成限定</h3>' :
+    ${origin ? `<h3 class="exclusive">${origin}</h3>` :
       `<h3>踏破した生息地</h3>${habitats.map(place => `<p>${place}</p>`).join("") || "記録なし"}`}
   </div>`, { back: "backDex" });
 }
@@ -623,45 +646,52 @@ function ending() {
   </div>`);
 }
 
-function echoMessage(before) {
-  if (before === state.echo) return "";
+function echoMessage(before, id) {
+  const index = Game.echoes.indexOf(id);
+  if (!state.visited.includes(Game.finalCastle) || index < 0) return "";
+  if (before > state.echo && state.echo === 1) return "二つ目の印が消え、一つ目からやり直しだ。（1 / 3）";
+  if (before === state.echo) {
+    if (index < state.echo) return `残響の印 ${index + 1} は灯っている。（${state.echo} / ${Game.echoes.length}）`;
+    return `印は反応しない。順番を確かめよう。（${state.echo} / ${Game.echoes.length}）`;
+  }
   return [
-    "残響が途切れた。もう一度、最初の印から。",
-    "一つ目の残響。水鏡が白い霜に覆われた。",
-    "二つ目の残響。碑の下で三つの火が揺れた。",
-    "三つの残響が重なった。無明の王城の右に「EX・瞼の裏海」への道が現れた！",
+    "残響が途切れ、印が消えた。もう一度、最初から。（0 / 3）",
+    "一つ目の印が灯った！（1 / 3） 水鏡が白い霜に覆われた。",
+    "二つ目の印が灯った！（2 / 3） 碑の下で三つの火が揺れた。",
+    "三つの印が灯った！（3 / 3） 無明の王城の右に「EX・瞼の裏海」への道が現れた！",
   ][state.echo];
+}
+
+function sealOpened(before, id) {
+  closePanel();
+  render();
+  const destination = region().places[Game.seals[here().node]];
+  say("封印解除", [echoMessage(before, id), `${destination}への道が開いた。星の石を２つ得た。`].filter(Boolean));
 }
 
 function puzzle(id, taps = [], retry = false) {
   const { area, node, name } = Game.points[id];
-  const { order, inscription, lamps } = Game.areas[area];
-  const stone = node === 9;
-  const lights = Game.candles(area, taps);
-  const count = stone ? order.length : lamps.size;
-  const layout = stone ? "runes" : lamps.layout;
-  const columns = stone ? (count % 3 === 0 || count === 5 ? 3 : 4) : layout === "grid" ? 3 : count;
-  const limit = stone ? count : lamps.limit;
+  if (node === 8) return sudoku(id);
+  const { order, inscription } = Game.areas[area];
+  const count = order.length;
+  const columns = count % 3 === 0 || count === 5 ? 3 : 4;
   const scroll = taps.length || retry ? panel.querySelector(".contents").scrollTop : 0;
-  const hint = stone ? "すべての印を一度ずつ刻め" : `${limit}手以内にすべて灯せ`;
-  const clue = stone ? inscription : lamps.layout === "grid" ? "触れた火と上下左右の火が反転する。斜めは変わらない。" :
-    `触れた火と番号の両隣の火が反転する。${lamps.layout === "ring" ? "輪の両端、１と最後の火も隣り合う。" : ""}`;
   const symbols = Array.from({ length: count }, (_, i) => {
-    const active = stone ? taps.includes(i) : !!(lights & (1 << i));
-    const label = stone ? Game.runes[i] : i + 1;
-    return `<button class="tile ${active ? "kindled" : ""}" data-press="${i}" aria-pressed="${active}" style="--angle:${360 * i / count}deg"
-      ${stone && active ? "disabled" : ""}>
-      ${icon(stone ? ["moon", "flame", "bell", "star", "wing", "stone", "spark", "crown"][i] : "flame")}
-      ${label}${stone || columns > 4 ? "" : active ? " 点灯" : " 消灯"}
+    const active = taps.includes(i);
+    const label = Game.runes[i];
+    return `<button class="tile ${active ? "kindled" : ""}" data-press="${i}" aria-pressed="${active}"
+      ${active ? "disabled" : ""}>
+      ${icon(["moon", "flame", "bell", "star", "wing", "stone", "spark", "crown"][i])}
+      ${label}
     </button>`;
   });
   sheet(name, `<div class="riddle">
     ${land(area, node)}
-    <p>${clue}</p>
-    <h3>${hint}</h3>
-    <div class="switches ${layout}" style="--columns:${columns}">${symbols.join("")}</div>
-    <p role="status">${retry ? "封印は解けなかった。もう一度。" : stone ?
-      Game.runes.slice(0, count).map((_, i) => Game.runes[taps[i]] || "◇").join(" · ") : `残り ${limit - taps.length} 手`}</p>
+    <p>${inscription}</p>
+    <h3>すべての印を一度ずつ刻め</h3>
+    <div class="switches runes" style="--columns:${columns}">${symbols.join("")}</div>
+    <p role="status">${retry ? "封印は解けなかった。もう一度。" :
+      Game.runes.slice(0, count).map((_, i) => Game.runes[taps[i]] || "◇").join(" · ")}</p>
     <button class="plain" data-do="visit" data-id="${id}">やり直す</button>
   </div>`);
   panel.querySelector(".contents").scrollTop = scroll;
@@ -670,16 +700,75 @@ function puzzle(id, taps = [], retry = false) {
       const attempt = [...taps, Number(button.dataset.press)];
       const before = state.echo;
       if (Game.unseal(state, id, attempt)) {
-        closePanel();
-        render();
-        say("封印解除", [`${region().places[Game.seals[node]]}への道が開いた。星の石を２つ得た。`, echoMessage(before)].filter(Boolean));
-      } else if (attempt.length === limit) {
+        sealOpened(before, id);
+      } else if (attempt.length === count) {
         puzzle(id, [], true);
       } else {
         puzzle(id, attempt);
       }
     };
   }
+}
+
+function sudoku(id) {
+  const { area, name } = Game.points[id];
+  const { size, boxRows, boxCols, clues } = Game.areas[area].sudoku;
+  const cells = [...clues].map(Number);
+  let selected = cells.findIndex(n => !n);
+  const squares = cells.map((n, i) => {
+    const row = Math.floor(i / size), col = i % size;
+    return `<button class="sudoku-cell ${n ? "fixed" : ""}" data-cell="${i}"
+      style="border-top-width:${row % boxRows ? 1 : 3}px;border-left-width:${col % boxCols ? 1 : 3}px"
+      ${n ? "disabled" : ""}>${n || ""}</button>`;
+  });
+  sheet(name, `<div class="riddle sudoku-game">
+    <div class="sudoku" role="group" aria-label="数独" style="--size:${size}">${squares.join("")}</div>
+    <div>
+      <p>縦・横・太枠に１から${size}までの数字を一度ずつ入れよう。</p>
+      <div class="sudoku-keys" style="--keys:${size === 6 ? 7 : 5}">${Array.from({ length: size }, (_, i) =>
+        `<button class="tile" data-number="${i + 1}">${i + 1}</button>`).join("")}<button class="tile" data-number="0">消す</button></div>
+      <p class="sudoku-status" role="status"></p>
+      <div class="sudoku-actions"><button class="tile accent" data-submit>封印を解く</button>
+        <button class="plain" data-do="visit" data-id="${id}">最初から</button></div>
+    </div>
+  </div>`, { style: "number-seal" });
+  const buttons = panel.querySelectorAll("[data-cell]");
+  const feedback = panel.querySelector(".sudoku-status");
+  function select(index) {
+    selected = index;
+    buttons.forEach((button, i) => {
+      button.classList.toggle("match", cells[i] !== 0 && cells[i] === cells[selected]);
+      button.setAttribute("aria-pressed", i === selected);
+      button.setAttribute("aria-label", `${Math.floor(i / size) + 1}行${i % size + 1}列 ${cells[i] || "空欄"}`);
+    });
+  }
+  function enter(n) {
+    cells[selected] = n;
+    buttons[selected].textContent = n || "";
+    feedback.textContent = "";
+    select(selected);
+  }
+  select(selected);
+  buttons.forEach((button, i) => {
+    if (!button.disabled) button.onclick = () => select(i);
+  });
+  for (const key of panel.querySelectorAll("[data-number]")) key.onclick = () => enter(Number(key.dataset.number));
+  panel.querySelector(".sudoku-game").onkeydown = e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const n = ["Delete", "Backspace"].includes(e.key) ? 0 : Number(e.key);
+    if (!Number.isInteger(n) || n > size || e.key === " ") return;
+    e.preventDefault();
+    if (e.target.hasAttribute("data-cell")) selected = Number(e.target.dataset.cell);
+    enter(n);
+  };
+  panel.querySelector("[data-submit]").onclick = () => {
+    const before = state.echo;
+    if (!Game.unseal(state, id, cells)) {
+      feedback.textContent = cells.includes(0) ? "まだ空きマスが残っている。" : "縦・横・太枠で数字が重なっている。";
+      return;
+    }
+    sealOpened(before, id);
+  };
 }
 
 // 目的地から道を逆にたどり、今タップできる最寄りの地点を案内する。
@@ -711,13 +800,14 @@ function visit(id) {
   if (!Game.visit(state, id)) return notify("今は移動できない。");
   render();
   if (node === 0) town();
+  const echo = echoMessage(before, id);
   if (Game.seals[node]) {
-    if (before !== state.echo) say("星の残響", [echoMessage(before)]);
+    if (echo) say("星の残響", [echo]);
     else notify(`${region().places[Game.seals[node]]}への封印は解かれている。`);
   }
   if (node === 3) {
     const lines = first ? [region().event, "仲間の体力が戻った。星の石を２つ得た。"] : ["仲間の体力が全回復した。"];
-    if (before !== state.echo) lines.push(echoMessage(before));
+    if (echo) lines.unshift(echo);
     say(region().places[3], lines);
   }
   if (node === 6) {
@@ -816,10 +906,14 @@ const actions = {
   takeQuest: () => {
     if (!Game.quest(state)) return notify("依頼の条件を確認しよう。");
     render();
+    if (Game.allQuestsDone(state)) return presentGift(true);
     questSheet(true);
-    if (Game.allQuestsDone(state)) {
-      say("灯織り イオ", ["五つの灯が、ひとつの糸になりました。最後の報酬と、私からのお願いをもうひとつ。", "……このメガネを外した私の顔、覚えていてくれますか。"]);
-    } else notify(chapter().quest === "done" ? "報酬を受け取った！" : "イオの依頼を受けた！");
+    notify(chapter().quest === "done" ? "報酬を受け取った！" : "イオの依頼を受けた！");
+  },
+  claimGift: () => {
+    if (!Game.claimGift(state)) return notify("今は受け取れません。");
+    render();
+    presentGift(false);
   },
   medicine: id => {
     if (id) {
@@ -843,13 +937,16 @@ const actions = {
   sound: () => { state.muted = !state.muted; save(); settings(); },
   help: () => say("遊び方", [
     "地図を右へスクロール。金の道をタップし、領主を倒すと次の領域の霧が晴れる。左上の羅針盤で現在地へ。",
-    "戦闘はリアルタイム。技を選び、音符が金の輪に重なるときにタップ、長押しを離す、または矢印の方向へスワイプ。",
-    "敵が身構え、輪が金色になった瞬間に矢印へスワイプか防御。防御は直前ほど有効。１回の攻撃につき１度だけ。",
-    "同格の敵から３撃受けると倒れる。戦力が２以上低いと一撃で倒れ、とどめも刺せない。捕獲や交代を活用しよう。",
-    "相手のHPが半分以下なら星の石で捕獲できる。攻撃や捕獲・霊薬・交代にはそれぞれ再使用時間がある。",
+    "戦闘はリアルタイム。技を選んだ場所が入力パッドに変わる。輪が金色になったら、拍ごとにタップ、長押しを離す、またはスワイプ。",
+    "敵の輪も金色が合図。左右か上の矢印に沿って回避するか、パッドか「防御」をタップ。直前の防御なら無傷だ。",
+    "「防御不可」はスワイプ、「防御のみ」はタップ。溜めに惑わされず、連撃は１撃ずつ対処しよう。入力は各１回だ。",
+    "同格でも直撃は約３回で倒れる。戦力が２以上低いと直撃で即死。格上にもとどめは刺せるが、与えるダメージは大きく減る。",
+    "技・捕獲・霊薬・交代には個別の再使用時間がある。領主戦では異なる２種類の技を成功させると、４連撃の「星蝕」を放てる。",
+    "野生の魔物はHP半分以下で捕獲に挑める。強いほど難しいので、できるだけ弱らせよう。「捕獲済み」の記録は合成後も残る。",
     `撤退は${Game.escapeDelay / 1000}秒後に成功率${Game.escapeRate}％で判定。準備中も防御や取消ができる。領主戦は撤退できない。`,
-    `合成すると親２体を失う。子の二つ名はランダム。町で${Game.reforgeCost}Gを払うと二つ名を鍛え直せる。`,
-    "領主戦では技を当てて星の力をため、星蝕を放とう。最後の領主は３形態の連戦だ。朝が来たら、町の人に話を聞いてみよう。",
+    "祠の数独や碑の謎を解くと、希少種の多い狩場が開く。町でイオの依頼を５件とも報告すると、一度きりの贈り物がある。",
+    `合成すると親２体を失う。未発見の親と未合成の子は「？」だ。二つ名はランダムで、町で${Game.reforgeCost}G払うと鍛え直せる。`,
+    "最後の領主は３形態の連戦だ。再使用待ちは形態が変わっても続く。朝が来たら、町の人の話を頼りに３つの残響の印を探そう。",
   ]),
   confirm: () => sheet("最初から遊ぶ", `<p>今のセーブデータが消えます。</p>
     <button class="tile wide" data-do="settings">やめる</button>
