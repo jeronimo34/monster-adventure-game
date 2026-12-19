@@ -252,6 +252,19 @@ small { font-size: .76em; }
   white-space: nowrap;
 }
 .echo-mark .icon { width: 12px; height: 12px; }
+.uncaught-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border: 1px solid #77b8bd;
+  border-radius: 3px;
+  background: #091923ed;
+  color: #b6fff0;
+  font-size: .8em;
+}
 .land { display: block; width: 100%; }
 .node .land {
   position: absolute;

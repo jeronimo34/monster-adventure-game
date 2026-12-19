@@ -197,7 +197,6 @@ const Game = (() => {
   addRegion(extra, regions.length);
   addHybrid({ name: "星潮の鯨王", shape: 18, arts: ["frost", "prayer"], pair: [106, 111], child: 118, mate: 124 }, regions.length);
   const sinkingBirdId = 118, tideWhaleId = 126;
-  monsters[sinkingBirdId - 1].power = 20;
   monsters[tideWhaleId - 1].power = 21;
   const giftId = monsters.length + 1;
   monsters.push({ id: giftId, name: "灯紡ぎの雛", area: 4, shape: 1, arts: ["ward", "prayer"], power: 16, gift: true });
@@ -268,6 +267,11 @@ const Game = (() => {
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
   const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift;
+  function uncaughtAt(state, id) {
+    const point = points[id];
+    if (!point || !reachable(state, id)) return [];
+    return (areas[point.area].encounters[point.node] || []).filter(entry => !state.caught.includes(entry.id));
+  }
 
   function achievements(s) {
     const wins = s.journey.reduce((sum, chapter) => sum + chapter.wins, 0);
@@ -335,7 +339,7 @@ const Game = (() => {
     }
     if (!Array.isArray(s.fused)) return;
     const oldMaxHp = unit => {
-      const increase = unit?.id === sinkingBirdId ? 3 : unit?.id === tideWhaleId ? 2 : 0;
+      const increase = unit?.id === sinkingBirdId ? -3 : unit?.id === tideWhaleId ? 2 : 0;
       if (!increase || !Number.isSafeInteger(unit.rank) || unit.rank < 0 ||
           unit.rank >= ranks.length || !prefix(unit)) return null;
       return Math.round((baseHp(unit) - 8 * increase) * (100 + prefix(unit).hp) / 100);
@@ -343,6 +347,10 @@ const Game = (() => {
     const oldCandidateMax = oldMaxHp(s.candidate);
     if (oldCandidateMax !== null && s.candidate.hp === oldCandidateMax) {
       s.candidate.hp = maxHp(s.candidate);
+    }
+    const bird = s.friends[sinkingBirdId];
+    if (bird && Number.isSafeInteger(bird.hp) && oldMaxHp(bird) !== null && bird.hp > maxHp(bird)) {
+      bird.hp = maxHp(bird);
     }
     const beforeCatchHistory = !Object.hasOwn(s, "caught");
     if (beforeCatchHistory) {
@@ -691,7 +699,7 @@ const Game = (() => {
   function victory(state, caught) {
     const { phase, point, foe } = state.battle;
     const { id, rank } = foe;
-    const gold = phase ? 200 : (40 + here(state).area * 10) * (1 + rank);
+    const gold = Math.round((phase ? 200 : (40 + here(state).area * 10) * (1 + rank)) * 1.5);
     const name = phase ? species(id).name : nameOf(foe);
     const chapter = progress(state);
     state.battle = null;
@@ -940,6 +948,7 @@ const Game = (() => {
       else {
         b.escapeAt = null;
         if ((escapeRoll ?? Math.random()) * 100 < escapeRate) {
+          if (state.visited.includes(b.point)) arrive(state, b.point);
           state.battle = null;
           events.push({ event: "flee", text: "霧に紛れて退いた。" });
         } else {
@@ -955,7 +964,7 @@ const Game = (() => {
     monsters, species, ranks, strength, maxHp, ratio, lead, setLead, swapParty, addParty, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
     newGame, upgradeSave, canResume, achievements, items, buy, potionLimit, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
     arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,
-    act, react, advance, catchRate, charged,
+    act, react, advance, catchRate, charged, uncaughtAt,
   };
 })();
 

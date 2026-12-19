@@ -532,6 +532,52 @@ test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。
   }
 });
 
+test("踏破済みの狩場から撤退するとその場に留まり、未踏破なら移動も解放もしない", () => {
+  for (const cleared of [false, true]) {
+    const s = game.newGame();
+    if (cleared) {
+      recruit(s, 2);
+      assert.ok(game.visit(s, 0));
+    }
+    assert.ok(game.visit(s, 2, 0, 0, 0));
+    assert.equal(game.act(s, "flee").event, "escape");
+    assert.equal(game.advance(s, game.escapeDelay, 0).at(-1).event, "flee");
+    assert.equal(s.point, cleared ? 2 : 0);
+    assert.equal(s.visited.includes(2), cleared);
+    assert.ok(game.canResume(s));
+  }
+});
+
+test("未捕獲の案内は狩場の出現表と捕獲履歴を使い、未開通の情報は出さない", () => {
+  const s = game.newGame();
+  assert.equal(game.uncaughtAt(s, 1).length, 4);
+  assert.equal(game.uncaughtAt(s, 0).length, 0);
+  assert.equal(game.uncaughtAt(s, game.regions[1].start + 1).length, 0);
+  const entry = game.uncaughtAt(s, 1)[0];
+  s.caught.push(entry.id);
+  assert.equal(s.friends[entry.id], undefined);
+  assert.ok(!game.uncaughtAt(s, 1).some(e => e.id === entry.id));
+  assert.equal(game.uncaughtAt(s, 1).length, 3);
+});
+
+test("野生戦の討伐・捕獲と領主撃破の金額は従来の1.5倍", () => {
+  for (const rankRoll of [0, .98, .999]) {
+    for (const caught of [false, true]) {
+      const s = game.newGame();
+      game.visit(s, 2, 0, rankRoll, 0);
+      const rank = s.battle.foe.rank, gold = s.gold;
+      s.battle.foe.hp = 1;
+      const result = caught ? game.act(s, "catch", null, 0) : play(s, "attack");
+      assert.equal(result.event, caught ? "caught" : "win");
+      assert.equal(s.gold - gold, 60 * (1 + rank));
+    }
+  }
+  const s = startBoss(0), gold = s.gold;
+  s.battle.foe.hp = 1;
+  assert.equal(play(s, "attack").event, "clear");
+  assert.equal(s.gold - gold, 300);
+});
+
 test("後半の３連撃は回避・防御・上回避の順。早押しと再開後の判定", () => {
   const s = startBoss(4);
   const b = s.battle;
@@ -559,7 +605,7 @@ test("後半の３連撃は回避・防御・上回避の順。早押しと再�
 });
 
 test("変更した魔物の戦力と旧戦闘・候補データを引き継ぐ", () => {
-  for (const [id, power] of [[game.ultimateId, 22], [126, 21], [118, 20]]) {
+  for (const [id, power] of [[game.ultimateId, 22], [126, 21], [118, 17]]) {
     assert.equal(game.strength({ id, rank: 0, prefix: 0 }), power);
   }
   const s = startBoss(5);
@@ -567,7 +613,7 @@ test("変更した魔物の戦力と旧戦闘・候補データを引き継ぐ",
   assert.ok(game.visit(s, game.areas[5].start + 7, .9, 0, 0));
   assert.equal(s.battle.foe.id, 118);
   const b = s.battle, newMax = b.total;
-  b.total = newMax - 24;
+  b.total = newMax + 24;
   b.foe.hp = Math.floor(b.total / 2);
   const expectedHp = Math.round(newMax * b.foe.hp / b.total);
   game.upgradeSave(s);
@@ -578,7 +624,7 @@ test("変更した魔物の戦力と旧戦闘・候補データを引き継ぐ",
   assert.equal(b.foe.hp, expectedHp);
 
   s.battle = null;
-  for (const [id, increase] of [[118, 3], [126, 2]]) {
+  for (const [id, increase] of [[118, -3], [126, 2]]) {
     const unit = { id, rank: 0, prefix: 0 };
     unit.hp = game.maxHp(unit) - increase * 8;
     s.friends[id] = { ...unit };
@@ -586,7 +632,7 @@ test("変更した魔物の戦力と旧戦闘・候補データを引き継ぐ",
     s.candidate = { ...unit };
     game.upgradeSave(s);
     assert.equal(s.candidate.hp, game.maxHp(unit));
-    assert.equal(s.friends[id].hp, unit.hp);
+    assert.equal(s.friends[id].hp, Math.min(unit.hp, game.maxHp(unit)));
     assert.ok(game.canResume(s));
   }
 });

@@ -280,16 +280,18 @@ function mapNode({ id, area, node, name }) {
   const unlocked = Game.reachable(state, id);
   const visited = state.visited.includes(id);
   const wild = !!Game.areas[area].encounters[node];
+  const missing = wild && unlocked ? Game.uncaughtAt(state, id).length : 0;
   const imprint = Game.echoes.indexOf(id);
   const echo = imprint >= 0 && imprint < state.echo;
   const mark = current ? "" : visited ? "check" : node === 6 ? "crown" : !unlocked ? "lock" : "";
   const description = current ? "現在地" : !unlocked ? "未開通" : visited ? "踏破済み" : wild ? "未探索" :
     Game.seals[node] ? "封印" : node === 6 ? "領主" : node === 0 ? "町" : "回復";
   return `<button class="node ${current ? "current" : ""} ${unlocked ? "" : "locked"}"
-    data-do="visit" data-id="${id}" aria-label="${name}（${description}${echo ? `・残響の印 ${imprint + 1}` : ""}）">
+    data-do="visit" data-id="${id}" aria-label="${name}（${description}${missing ? `・未捕獲${missing}種` : ""}${echo ? `・残響の印 ${imprint + 1}` : ""}）">
     ${land(area, node)}
     ${current ? `<span class="pointer"></span>${pet(Game.lead(state).id, "traveler")}` : ""}
     ${wild && !visited ? '<span class="mystery" aria-hidden="true">?</span>' : ""}
+    ${missing ? `<span class="uncaught-mark" aria-hidden="true">未捕獲${missing}種</span>` : ""}
     ${echo ? `<span class="echo-mark" aria-hidden="true">${icon("star")}印 ${imprint + 1}</span>` : ""}
     <span class="place">${mark ? icon(mark) : ""}${name}</span>
   </button>`;
@@ -798,7 +800,10 @@ function ending() {
     ${icon("crown")}<h3>五つの鐘が鳴り、王国に朝が来た。</h3>
     <div>${state.party.map(id => pet(id)).join("")}</div>
     <p>契りを結んだ魔物　${Object.keys(state.friends).length} / ${catalogSize()}</p>
-    <p>${Game.extraOpen(state) ? "王城の東、海へ続く道が開いている。" : "名残の町の記録官が、朝の後の話を知っている。"}</p>
+    <h3>まだ冒険は終わらない。EXエリアが待っている！</h3>
+    <p>本編の先には「EX・瞼の裏海」。新たな魔物と、千貌の外神があなたを待っている。</p>
+    <p>${Game.extraOpen(state) ? "王城の東、海へ続く道が開いている。右の道からEXエリアへ！" :
+      "EXへの道を開くには、残響の印を3つ集めよう。まずは名残の町の記録官に話を聞き、夢売りの町の月の泉へ。町の人の話をたどれば、次の印が見つかる。"}</p>
     <button class="tile wide accent" data-do="close">旅を続ける</button>
   </div>`);
 }
