@@ -105,6 +105,42 @@ music.loop = true;
 music.volume = 0.35;
 const activeSounds = new Set();
 const failedSounds = new Set();
+const AudioEngine = window.AudioContext || window.webkitAudioContext;
+// file: で直接開いた場合はfetchできないため、事前読込した音声要素を使う。
+const soundContext = AudioEngine && location.protocol !== "file:" ? new AudioEngine({ latencyHint: "interactive" }) : null;
+const soundBuffers = new Map();
+const soundPools = new Map();
+const soundsReady = Promise.all(Object.values(MOD.sounds || {}).map(async src => {
+  if (!soundContext) {
+    const pool = Array.from({ length: 4 }, () => {
+      const sound = new Audio(src);
+      sound.preload = "auto";
+      sound.load();
+      return sound;
+    });
+    soundPools.set(src, pool);
+    return;
+  }
+  try {
+    const response = await fetch(src);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    soundBuffers.set(src, await soundContext.decodeAudioData(await response.arrayBuffer()));
+  } catch (error) {
+    failedSounds.add(src);
+    console.error(`効果音を読み込めません: ${src}`, error);
+    notify("効果音を読み込めません。接続と素材の設定を確認してください。");
+  }
+}));
+
+function unlockSound() {
+  if (!soundContext || state.muted || soundContext.state === "running") return;
+  soundContext.resume().catch(error => {
+    if (error.name === "NotAllowedError") return;
+    console.error("効果音の再生を開始できません。", error);
+    notify("効果音の再生を開始できません。サウンド設定を確認してください。");
+  });
+}
+
 let track;
 function musicSource() {
   const scene = Game.musicScene(state, panel.open && !!panel.dataset.town);
@@ -132,12 +168,33 @@ function syncMusic() {
 function playSound(name) {
   const src = MOD.sounds?.[name];
   if (state.muted || !src || failedSounds.has(src)) return;
-  const sound = new Audio(src);
+  if (soundContext) {
+    const buffer = soundBuffers.get(src);
+    if (!buffer || soundContext.state !== "running") return;
+    const source = soundContext.createBufferSource();
+    const gain = soundContext.createGain();
+    source.buffer = buffer;
+    gain.gain.value = name === "select" ? 0.09 : 0.22;
+    source.connect(gain).connect(soundContext.destination);
+    const stop = () => source.stop();
+    activeSounds.add(stop);
+    source.onended = () => {
+      activeSounds.delete(stop);
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start();
+    return;
+  }
+  const sound = soundPools.get(src)?.find(sound => sound.paused || sound.ended);
+  if (!sound) return;
+  sound.currentTime = 0;
   sound.volume = name === "select" ? 0.09 : 0.22;
-  activeSounds.add(sound);
-  sound.addEventListener("ended", () => activeSounds.delete(sound), { once: true });
+  const stop = () => sound.pause();
+  activeSounds.add(stop);
+  sound.onended = () => activeSounds.delete(stop);
   sound.play().catch(error => {
-    activeSounds.delete(sound);
+    activeSounds.delete(stop);
     if (error.name === "AbortError" || error.name === "NotAllowedError") return;
     failedSounds.add(src);
     notify("効果音を再生できません。素材の設定を確認してください。");
@@ -145,6 +202,8 @@ function playSound(name) {
 }
 
 document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("pointerdown", unlockSound, { capture: true });
+document.addEventListener("keydown", unlockSound, { capture: true });
 document.addEventListener("click", syncMusic);
 document.addEventListener("error", e => {
   if (e.target instanceof HTMLImageElement) notify("画像を読み込めません。素材の設定を確認してください。");
@@ -1064,7 +1123,7 @@ const actions = {
   sound: () => {
     state.muted = !state.muted;
     if (state.muted) {
-      for (const sound of activeSounds) sound.pause();
+      for (const stop of activeSounds) stop();
       activeSounds.clear();
     }
     save();
@@ -1125,6 +1184,7 @@ function startGame() {
   if (!track) return enter();
   music.src = track;
   function play() {
+    unlockSound();
     start.hidden = true;
     silent.hidden = true;
     loading.hidden = false;
@@ -1133,7 +1193,8 @@ function startGame() {
       loading.textContent = "音楽の読み込みに時間がかかっています。";
       silent.hidden = false;
     }, 10000);
-    music.play().then(() => {
+    music.play().then(async () => {
+      await soundsReady;
       if (startup.isConnected) enter();
     }, error => {
       if (!startup.isConnected) return;

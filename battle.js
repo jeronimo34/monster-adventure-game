@@ -5,10 +5,8 @@ let battleCommand;
 function battleScreen() {
   const b = state.battle;
   const boss = b.phase > 0;
-  const type = boss ? (finalArea() || !region().quest ? `第${b.phase}形態` : "領主") : b.foe.rank ? Game.ranks[b.foe.rank] : "野生";
   const stage = image(Scenery.island(here().area, here().node, true), "platform");
-  screenRoot.innerHTML = `<section class="battle">
-    <header class="battle-title night">${icon(boss ? "crown" : "paw")}${here().name}<small class="rank-${b.foe.rank}">${type}</small></header>
+  screenRoot.innerHTML = `<section class="battle" aria-label="${here().name}での${boss ? `領主戦・第${b.phase}形態` : "野生戦"}">
     <div class="field">
       <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}</div>
       <div class="battle-stats foe-stats night"></div>

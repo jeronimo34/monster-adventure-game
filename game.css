@@ -926,17 +926,6 @@ b.right { font-size: 1.5em; }
   touch-action: none;
 }
 .battle button { touch-action: none; }
-.battle-title {
-  display: flex;
-  align-items: center;
-  gap: .78em;
-  padding: 12px 24px;
-  z-index: 1;
-  font: 600 clamp(17px, 1.4vw, 22px) var(--title);
-  letter-spacing: .09em;
-}
-.battle-title small { border-left: 1px solid var(--brass); padding-left: 1em; }
-.battle-title .rank-0 { color: var(--gold); }
 .field { flex: 1; position: relative; width: min(100%, 1240px); container-type: size; }
 .actor {
   position: absolute;
@@ -1463,7 +1452,6 @@ b.right { font-size: 1.5em; }
   #sentence { padding: 1.45em 1.1em; min-height: 9em; line-height: 1.65; letter-spacing: .025em; }
   .combat { padding: 12px 9px max(13px, env(safe-area-inset-bottom)); }
   .battle { padding-top: max(10px, env(safe-area-inset-top)); }
-  .battle-title { padding: 8px 18px; }
   .controls { --gap: 6px; }
   .input-pad.defending { flex-direction: column; gap: 1em; font-size: 15px; }
   .commands .tile { flex-direction: column; height: 73px; padding: 4px 1px; font-size: clamp(13px, 3.6vw, 16px); gap: 3px; }
@@ -1534,7 +1522,6 @@ b.right { font-size: 1.5em; }
   .place { padding: 2px 6px; gap: 2px; }
   .mystery { font-size: 13px; }
   .battle { padding-top: 6px; }
-  .battle-title { font-size: 13px; padding: 4px 12px; }
   .battle-stats { font-size: 14px; padding: 10px 13px; width: min(35%, 240px); }
   .battle-stats .epithet, .partner .epithet { display: inline; }
   .foe-stats { top: 20%; left: 21%; }
