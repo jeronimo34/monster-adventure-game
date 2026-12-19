@@ -292,6 +292,30 @@ test("撤退は取消可能で、３秒後の成否を再開後も判定する�
   assert.equal(s.battle, null);
 });
 
+test("撤退率は先頭の味方の戦力差で上がり、２以上高ければ確実", () => {
+  for (const [rank, foeRank, rate] of [[0, 1, 65], [0, 0, 65], [1, 0, 83], [2, 0, 100]]) {
+    for (const [roll, event] of [[(rate - 0.1) / 100, "flee"], [rate / 100, "trapped"]]) {
+      if (roll >= 1) continue;
+      const s = game.newGame();
+      s.friends[1].rank = rank;
+      game.visit(s, 2, 0, 0, 0);
+      s.battle.foe.rank = foeRank;
+      assert.equal(game.escapeRate(s), rate);
+      game.act(s, "flee");
+      assert.equal(game.advance(s, game.escapeDelay, roll)[0].event, event);
+    }
+  }
+  const s = game.newGame();
+  s.friends[2] = { id: 2, rank: 2, prefix: 0, hp: 1 };
+  s.party.push(2);
+  s.seen.push(2);
+  game.visit(s, 2, 0, 0, 0);
+  s.friends[1].hp = 1;
+  game.advance(s, game.remaining(s.battle) - game.escapeDelay);
+  game.act(s, "flee");
+  assert.deepEqual(game.advance(s, game.escapeDelay, .99).map(e => e.event), ["enemy", "flee"]);
+});
+
 test("致死攻撃と撤退の同時刻は全滅、着弾より１ミリ秒早ければ撤退", () => {
   for (const lead of [0, 1]) {
     const s = game.newGame();
@@ -408,7 +432,8 @@ test("壊れたセーブや開通地点を飛ばしたデータは復元しな�
   assert.ok(game.canResume(s));
   for (const invalid of [{ ready: [] }, { foe: { ...s.battle.foe, hp: 0 } }, { hitAt: 0 },
     { action: { ...s.battle.action, move: "burst" } }, { point: 17 }, { escapeAt: 100 },
-    { foe: { ...s.battle.foe, prefix: 99 } }, { ready: { flee: 200 } }]) {
+    { foe: { ...s.battle.foe, prefix: 99 } }, { ready: { flee: 200 } },
+    { catchFailures: -1 }, { catchFailures: 11 }]) {
     assert.equal(game.canResume({ ...s, battle: { ...s.battle, ...invalid } }), false);
   }
   assert.equal(game.canResume({ ...s, visited: [0, 14] }), false);
@@ -427,6 +452,7 @@ test("公開済みの戦闘セーブは二つ名を補い、手加減を解除�
   delete s.battle.escapeAt;
   delete s.battle.chargingArt;
   delete s.battle.burnDamage;
+  delete s.battle.catchFailures;
   delete s.friends[1].prefix;
   delete s.candidate;
   delete s.echo;
@@ -436,6 +462,7 @@ test("公開済みの戦闘セーブは二つ名を補い、手加減を解除�
   game.upgradeSave(s);
   assert.ok(game.canResume(s));
   assert.equal(s.battle.action, null);
+  assert.equal(s.battle.catchFailures, 0);
   assert.deepEqual(s.fused, [101]);
   assert.deepEqual(s.caught, [1, 12]);
   assert.equal(game.act(s, "attack").event, "start");
@@ -530,6 +557,30 @@ test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。
     assert.ok(rate > 0 && rate < low[i] && low[i] < 100);
     if (i) assert.ok(low[i] < low[i - 1]);
   }
+});
+
+test("捕獲失敗ごとに成功率が上昇し、再開後も維持、次の戦闘でリセットされる", () => {
+  const s = game.newGame();
+  game.visit(s, 2, 0, 0, 0);
+  const b = s.battle;
+  b.foe.hp = Math.floor(b.total / 2);
+  const initial = game.catchRate(b);
+  assert.equal(game.act(s, "catch", null, .99).event, "command");
+  assert.equal(game.catchRate(b), initial + 10);
+  assert.equal(game.act(s, "catch", null, .99).event, "blocked");
+  assert.equal(b.catchFailures, 1);
+  const restored = JSON.parse(JSON.stringify(s));
+  assert.ok(game.canResume(restored));
+  waitFor(restored, "catch");
+  assert.equal(game.act(restored, "catch", null, .99).event, "command");
+  assert.equal(game.catchRate(restored.battle), initial + 20);
+  assert.equal(game.catchRate({ ...b, catchFailures: 10 }), 100);
+  assert.equal(game.catchRate({ ...b, phase: 1, catchFailures: 10 }), 0);
+  assert.equal(game.catchRate({ ...b, foe: { ...b.foe, hp: b.total }, catchFailures: 10 }), 0);
+  assert.equal(game.act(restored, "flee").event, "escape");
+  game.advance(restored, game.escapeDelay, 0);
+  game.visit(restored, 2, 0, 0, 0);
+  assert.equal(restored.battle.catchFailures, 0);
 });
 
 test("同じタッチの防御だけ着弾前に回避へ切り替えられる", () => {
