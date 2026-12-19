@@ -532,6 +532,35 @@ test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。
   }
 });
 
+test("同じタッチの防御だけ着弾前に回避へ切り替えられる", () => {
+  const s = game.newGame();
+  game.visit(s, 2, 0, 0, 0);
+  game.advance(s, game.remaining(s.battle) - 300);
+  const result = game.react(s, "guard");
+  assert.equal(result.defense, "guard");
+  const token = { swing: s.battle.swings, defense: result.defense };
+  assert.equal(game.react(s, game.direction(s.battle)).event, "blocked");
+  assert.equal(game.react(s, game.direction(s.battle), { ...token, swing: token.swing + 1 }).event, "blocked");
+  assert.equal(game.react(s, game.direction(s.battle), token).defense, "dodge");
+  assert.equal(game.advance(s, 300)[0].damage, 0);
+  assert.equal(game.react(s, game.direction(s.battle), token).event, "blocked");
+  assert.equal(s.battle.defense, null);
+});
+
+test("ジャスト防御も同じ指で回避に切り替え、早押しの判定はやり直せない", () => {
+  for (const remaining of [100, 600]) {
+    const s = game.newGame();
+    game.visit(s, 2, 0, 0, 0);
+    game.advance(s, game.remaining(s.battle) - remaining);
+    const guard = game.react(s, "guard");
+    const token = { swing: s.battle.swings, defense: s.battle.defense };
+    const result = game.react(s, game.direction(s.battle), token);
+    assert.equal(guard.defense, remaining === 100 ? "parry" : undefined);
+    assert.equal(result.defense, remaining === 100 ? "dodge" : undefined);
+    assert.equal(s.battle.defense, remaining === 100 ? "dodge" : "miss");
+  }
+});
+
 test("踏破済みの狩場から撤退するとその場に留まり、未踏破なら移動も解放もしない", () => {
   for (const cleared of [false, true]) {
     const s = game.newGame();

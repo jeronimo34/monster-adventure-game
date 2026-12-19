@@ -858,7 +858,7 @@ const Game = (() => {
     return { ...hit, event: "beat", text: `${grades[grade]}　${art.name}${amount}` };
   }
 
-  function react(state, input) {
+  function react(state, input, touchDefense = null) {
     const b = state.battle;
     if (!b) return blocked("戦闘中ではない。");
     const a = b.action;
@@ -874,6 +874,11 @@ const Game = (() => {
       return beat(state, !correct || error > timing.late ? 0 : error <= timing.perfect ? 3 : error <= timing.good ? 2 : 1);
     }
     const left = remaining(b);
+    if (touchDefense && touchDefense.swing === b.swings && touchDefense.defense === b.defense &&
+        ["guard", "parry"].includes(b.defense) && incoming(b).mode === "either" &&
+        ["left", "right", "up"].includes(input) && left > 0) {
+      b.defense = null;
+    }
     if (!canDefend(b) || !["left", "right", "up", "guard"].includes(input)) return blocked("今は防御できない。");
     const mode = incoming(b).mode;
     let error;

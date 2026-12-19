@@ -308,10 +308,14 @@ function battleScreen() {
     battleCommand(move);
   };
 
-  function input(kind) {
+  function input(kind, touchDefense = null) {
     const action = b.action, swing = b.swings;
     sync();
-    if (!signal.aborted && !speech.open && !panel.open && b.action === action && b.swings === swing) handle(Game.react(state, kind));
+    if (!signal.aborted && !speech.open && !panel.open && b.action === action && b.swings === swing) {
+      const result = Game.react(state, kind, touchDefense);
+      handle(result);
+      return result;
+    }
   }
 
   function trace(e) {
@@ -353,6 +357,10 @@ function battleScreen() {
     }
     gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, action: b.action, swing: b.swings, kind, move };
     if (kind === "hold") input("hold");
+    else if (!b.action && Game.incoming(b).mode !== "dodge") {
+      const result = input("guard");
+      if (gesture && result?.defense) gesture.touchDefense = { swing: gesture.swing, defense: result.defense };
+    }
   };
 
   function swipe(e) {
@@ -360,7 +368,10 @@ function battleScreen() {
     const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     if ((horizontal ? Math.abs(dx) : -dy) < 32) return;
-    if (gesture.action === b.action && gesture.swing === b.swings) input(horizontal ? (dx < 0 ? "left" : "right") : "up");
+    if (gesture.action === b.action && gesture.swing === b.swings &&
+        (gesture.action || Game.incoming(b).mode !== "guard")) {
+      input(horizontal ? (dx < 0 ? "left" : "right") : "up", gesture.touchDefense);
+    }
     gesture = null;
   }
   root.onpointermove = e => {
@@ -385,7 +396,6 @@ function battleScreen() {
       }
     } else {
       swipe(e);
-      if (gesture && !gesture.action && b.swings === gesture.swing && Game.incoming(b).mode !== "dodge") input("guard");
     }
     gesture = null;
   };
