@@ -956,13 +956,27 @@ test("数独の正解は各祠で異なり、空欄・範囲外・重複・初�
   assert.equal(answers.size, game.areas.length);
 });
 
+test("ステージ３以降の封印は６×６数独と５つの印を上限にする", () => {
+  const reference = game.regions[2].sudoku;
+  for (const area of game.areas.slice(2)) {
+    assert.equal(area.sudoku.size, 6);
+    assert.equal(area.sudoku.boxRows, 2);
+    assert.equal(area.sudoku.boxCols, 3);
+    assert.equal([...area.sudoku.clues].filter(n => n === "0").length,
+      [...reference.clues].filter(n => n === "0").length);
+    assert.equal(area.order.length, 5);
+    assert.equal(new Set(area.order).size, 5);
+    assert.ok([...area.order].every(symbol => game.runes.slice(0, 5).includes(symbol)));
+  }
+});
+
 function solveSeals(s, area) {
   const { start, order } = game.areas[area];
   const solution = solveSudoku(area);
   assert.equal(game.unseal(s, start + 8, [...solution, 0, 0]), false);
   assert.ok(game.unseal(s, start + 8, solution));
   const symbols = [...order].map(x => game.runes.indexOf(x));
-  assert.deepEqual([...symbols].sort(), Array.from({ length: area + 3 }, (_, i) => i));
+  assert.deepEqual([...symbols].sort(), Array.from({ length: Math.min(area + 3, 5) }, (_, i) => i));
   assert.ok(game.unseal(s, start + 9, symbols));
 }
 
@@ -981,7 +995,7 @@ test("実績は初期の仲間を初捕獲とせず、捕獲・合成の記録�
   assert.deepEqual(restored, before);
 });
 
-test("全84地点の踏破。封印は段階的に難しくなり、イオの依頼は本編５件で完了する", () => {
+test("全84地点の踏破。封印の難易度はステージ３が上限で、イオの依頼は本編５件で完了する", () => {
   const s = game.newGame();
   game.areas.forEach((r, area) => {
     const id = node => r.start + node;
