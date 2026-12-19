@@ -140,18 +140,18 @@ const Game = (() => {
     sudoku: { size: 9, boxRows: 3, boxCols: 3, clues: "008700069001908004000400000053000020100064000000570000009007208700300906002090400" },
     species: [
       "潮騒狼 泡の巡礼 真珠甲 海鳴り鹿 潮目の梟", "硝子巨躯 鰭耳の獣 海蛾 螺旋蜘蛛 深海蓮",
-      "青燐蜥蜴 波の番人 沈み鳥 遠潮の翼 渦角熊", "外海の蛇 天球の大イカ 深淵亀 海溝鰭 裏星竜",
+      "青燐蜥蜴 波の番人 沈み鳥 遠潮の翼 渦角熊", "外海の蛇 千貌の外神 深淵亀 海溝鰭 裏星竜",
     ],
     boss: 122,
     phases: [{ power: 21, hp: 650 }, { power: 22, hp: 750 }, { power: 22, hp: 800 }],
     villagers: [
       ["渡し守", "ここは空の裏側。星が海に還るところだ。", "潮の祠では、縦と横、それに太枠の中に同じ数字を重ねてはならない。"],
-      ["眠らぬ船医", "天球の大イカは二度、姿を変える。額の目が開いたら、三連撃に気をつけろ。",
-        "二本の触腕にも目が開いたら四連撃だ。横に避け、上に跳び、防いでから、最初と逆に避けろ。"],
+      ["眠らぬ船医", "千貌の外神は、最初は人のふりをしている。白い仮面が割れて、腕が四本になったら三連撃だ。",
+        "胸に黒い太陽が昇ったら四連撃だ。横に避け、上に跳び、防いでから、最初と逆に避けろ。"],
     ],
     event: "水に触れた指の先で、小さな星がひとつ生まれた。",
-    greeting: "朝を知った子よ。おまえの見た世界を、今度はわたしに夢見せて。",
-    farewell: "裏海が凪いだ。遠く、あなたの町で朝の鐘が鳴っている。",
+    greeting: "ようやく会えたね。……おかしいな。どの顔なら、わたしを思い出してくれる？",
+    farewell: "割れた仮面が裏海に沈む。水面に映ったあなたの顔が、一拍遅れて笑った。",
   };
   const areas = [...regions, extra];
   const points = [], paths = [], monsters = [];
@@ -196,6 +196,9 @@ const Game = (() => {
   // 本編図鑑の番号（合成限定 101〜105 を含む）は変えない。
   addRegion(extra, regions.length);
   addHybrid({ name: "星潮の鯨王", shape: 18, arts: ["frost", "prayer"], pair: [106, 111], child: 118, mate: 124 }, regions.length);
+  const sinkingBirdId = 118, tideWhaleId = 126;
+  monsters[sinkingBirdId - 1].power = 20;
+  monsters[tideWhaleId - 1].power = 21;
   const giftId = monsters.length + 1;
   monsters.push({ id: giftId, name: "灯紡ぎの雛", area: 4, shape: 1, arts: ["ward", "prayer"], power: 16, gift: true });
   const ultimateId = monsters.length + 1;
@@ -207,8 +210,8 @@ const Game = (() => {
   const world = s => extraOpen(s) ? areas : regions;
 
   const items = {
-    stone: { name: "星の石", price: 100, info: "弱った魔物を捕獲する" },
-    potion: { name: "霊薬", price: 200, info: "仲間１体の体力を全回復" },
+    stone: { name: "星の石", price: 40, info: "弱った魔物を捕獲する" },
+    potion: { name: "霊薬", price: 30, info: "仲間１体の体力を全回復" },
   };
   const ranks = ["通常種", "希少種", "伝説種"];
   const prefixes = [
@@ -260,6 +263,7 @@ const Game = (() => {
     return "boss";
   }
   const progress = state => state.journey[here(state).area];
+  const potionLimit = state => 3 + areas.filter(area => state.visited.includes(area.start + 6)).length;
   const lead = state => state.friends[state.party[0]];
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
@@ -296,6 +300,16 @@ const Game = (() => {
       }
     }
     if (!Array.isArray(s.fused)) return;
+    const oldMaxHp = unit => {
+      const increase = unit?.id === sinkingBirdId ? 3 : unit?.id === tideWhaleId ? 2 : 0;
+      if (!increase || !Number.isSafeInteger(unit.rank) || unit.rank < 0 ||
+          unit.rank >= ranks.length || !prefix(unit)) return null;
+      return Math.round((baseHp(unit) - 8 * increase) * (100 + prefix(unit).hp) / 100);
+    };
+    const oldCandidateMax = oldMaxHp(s.candidate);
+    if (oldCandidateMax !== null && s.candidate.hp === oldCandidateMax) {
+      s.candidate.hp = maxHp(s.candidate);
+    }
     const beforeCatchHistory = !Object.hasOwn(s, "caught");
     if (beforeCatchHistory) {
       const parents = recipes.filter(r => s.fused.includes(r.child)).flatMap(r => r.parents);
@@ -308,6 +322,12 @@ const Game = (() => {
       // 旧版の領主戦と、２形態だった裏海の領主戦は残りHPの割合を引き継ぐ。
       const twoPhaseSquid = b.foe?.id === extra.boss && b.total === [1300, 1500][b.phase - 1];
       const phase = b.phase && areas[points[b.point]?.area]?.phases[b.phase - 1];
+      if (b.phase === 0 && b.foe?.id === sinkingBirdId && b.total === oldMaxHp(b.foe) &&
+          Number.isSafeInteger(b.foe.hp) && b.foe.hp > 0 && b.foe.hp <= b.total) {
+        const total = maxHp(b.foe);
+        b.foe.hp = Math.max(1, Math.round(total * b.foe.hp / b.total));
+        b.total = total;
+      }
       if ((beforeCatchHistory || twoPhaseSquid) && phase && Number.isSafeInteger(b.total) &&
           Number.isSafeInteger(b.foe?.hp) && b.foe.hp > 0 && b.foe.hp <= b.total) {
         b.foe.hp = Math.max(1, Math.round(phase.hp * b.foe.hp / b.total));
@@ -321,7 +341,7 @@ const Game = (() => {
     }
   }
 
-  function canResume(s) {
+  function canResume(s, debug = false) {
     const count = n => Number.isSafeInteger(n) && n >= 0;
     const validUnit = u => u && count(u.id) && species(u.id) && count(u.rank) && u.rank < ranks.length &&
       count(u.prefix) && prefix(u) && count(u.hp);
@@ -348,7 +368,8 @@ const Game = (() => {
         !s.party.every(id => s.friends[id]?.id === id) || !lead(s)?.hp) return false;
     const ultimate = s.fused.includes(ultimateId);
     if (s.giftReceived !== s.seen.includes(giftId) || (s.giftReceived && !allQuestsDone(s)) ||
-        !!s.friends[giftId] !== (s.giftReceived && !ultimate) || (ultimate && !s.giftReceived) ||
+        (!debug && !!s.friends[giftId] !== (s.giftReceived && !ultimate)) ||
+        (debug && !ultimate && !!s.friends[giftId] !== s.giftReceived) || (ultimate && !s.giftReceived) ||
         ultimate !== s.seen.includes(ultimateId) || ultimate !== !!s.friends[ultimateId]) return false;
     const b = s.battle;
     if (s.candidate !== null && (b || !validUnit(s.candidate) || !s.friends[s.candidate.id] ||
@@ -458,20 +479,20 @@ const Game = (() => {
 
   // 予兆と判定は同じ攻撃表を見る。再開時も形態と着弾済みの回数で次の一撃が決まる。
   const slash = { mode: "either" }, sweep = { mode: "dodge" }, tracking = { mode: "guard" };
-  const delayed = { ...slash, delay: 950 };
+  const heavySlash = { ...slash, heavy: true };
   const rising = { ...sweep, up: true };
   const combo = (...attacks) => attacks.map((attack, i) => ({ ...attack, step: i + 1, hits: attacks.length }));
   const pair = combo(sweep, sweep);
   const flurry = combo(sweep, tracking, rising);
   const patterns = [
     [slash],
-    [slash, sweep, delayed],
-    [...pair, delayed, tracking],
-    [tracking, ...pair, { ...rising, delay: 1000 }, slash],
-    [...flurry, { ...tracking, delay: 1100 }, sweep],
-    [...pair, { ...rising, delay: 800 }, ...flurry, tracking],
-    [...flurry, { ...tracking, delay: 1200 }, ...pair, { ...sweep, delay: 700 }],
-    [...combo(sweep, rising, tracking, sweep), { ...tracking, delay: 1200 }, ...pair],
+    [slash, sweep, heavySlash],
+    [...pair, heavySlash, tracking],
+    [tracking, ...pair, { ...rising, heavy: true }, slash],
+    [...flurry, { ...tracking, heavy: true }, sweep],
+    [...pair, { ...rising, heavy: true }, ...flurry, tracking],
+    [...flurry, { ...tracking, heavy: true }, ...pair, { ...sweep, heavy: true }],
+    [...combo(sweep, rising, tracking, sweep), { ...tracking, heavy: true }, ...pair],
   ];
   function incoming(b) {
     const index = points[b.point].area + Math.max(0, b.phase - 1);
@@ -484,8 +505,7 @@ const Game = (() => {
     const attack = incoming(b);
     const area = points[b.point].area;
     if (attack.step > 1) return 1450 - area * 100 - Math.max(0, b.phase - 1) * 60;
-    const base = b.phase ? 4500 - b.phase * 200 : 4800;
-    return base + (attack.delay || 0);
+    return b.phase ? 4500 - b.phase * 200 : 4800;
   }
 
   function battle(foe, point, phase) {
@@ -518,7 +538,8 @@ const Game = (() => {
   }
 
   function buy(state, item) {
-    if (!inTown(state) || !Object.hasOwn(items, item) || state.gold < items[item].price) return false;
+    if (!inTown(state) || !Object.hasOwn(items, item) || state.gold < items[item].price ||
+        (item === "potion" && state.potion >= potionLimit(state))) return false;
     state.gold -= items[item].price;
     state[item]++;
     return true;
@@ -555,6 +576,23 @@ const Game = (() => {
     const index = party.indexOf(id);
     if (index !== -1) party[index] = party[0];
     party[0] = id;
+    return true;
+  }
+
+  function swapParty(state, first, second) {
+    const { party, friends } = state;
+    if (state.battle || state.candidate || first === second || !friends[first] || !friends[second]) return false;
+    const a = party.indexOf(first), b = party.indexOf(second);
+    if (a < 0 && b < 0) return false;
+    if ((a === 0 && !friends[second].hp) || (b === 0 && !friends[first].hp)) return false;
+    if (a >= 0) party[a] = second;
+    if (b >= 0) party[b] = first;
+    return true;
+  }
+
+  function addParty(state, id) {
+    if (state.battle || state.candidate || !state.friends[id] || state.party.includes(id) || state.party.length >= 3) return false;
+    state.party.push(id);
     return true;
   }
 
@@ -596,7 +634,8 @@ const Game = (() => {
 
   function fuse(state, id, roll = Math.random()) {
     const recipe = recipes.find(r => r.child === id);
-    if (!inTown(state) || !recipe || !recipe.parents.every(parent => state.friends[parent])) return false;
+    if (!inTown(state) || !recipe || (id === ultimateId && state.friends[id]) ||
+        !recipe.parents.every(parent => state.friends[parent])) return false;
     const child = friend(id, 0, encounter(prefixPool, roll));
     // 先頭を素材にしても、子がその枠を継ぐ。親が２体とも出撃中なら１枠にまとめる。
     state.party = [...new Set(state.party.map(p => recipe.parents.includes(p) ? id : p))];
@@ -652,9 +691,9 @@ const Game = (() => {
   const grades = ["MISS", "かすり", "GOOD", "PERFECT"];
   const remaining = b => b.hitAt - b.time;
   const guardWindow = b => Math.max(240, timing.guard - points[b.point].area * 35 - Math.max(0, b.phase - 1) * 20);
-  const windingUp = b => remaining(b) <= timing.warning + (incoming(b).delay || 0);
+  const windingUp = b => remaining(b) <= timing.warning;
   const canDefend = b => windingUp(b) && !b.action && !b.defense && b.shield !== "frost";
-  const charged = b => b.phase > 0 && (incoming(b).delay > 0 || b.swings % 3 === 2);
+  const charged = b => b.phase > 0 && (incoming(b).heavy || b.swings % 3 === 2);
   const direction = b => incoming(b).up ? "up" : (b.foe.id + b.phase + b.swings) % 2 ? "left" : "right";
   const cooldown = (b, move) => Math.max(0, (b.ready[move] || 0) - b.time);
   const gap = s => strength(s.battle.foe, s.battle.phase) - strength(lead(s));
@@ -875,8 +914,8 @@ const Game = (() => {
 
   return {
     regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, musicScene, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
-    monsters, species, ranks, strength, maxHp, ratio, lead, setLead, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
-    newGame, upgradeSave, canResume, items, buy, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
+    monsters, species, ranks, strength, maxHp, ratio, lead, setLead, swapParty, addParty, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
+    newGame, upgradeSave, canResume, items, buy, potionLimit, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
     arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,
     act, react, advance, catchRate, charged,
   };

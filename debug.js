@@ -28,11 +28,13 @@
       ${list("phase", "領主戦", [], 1)}
       <button class="tile wide" value="boss">選んだ形態から戦う</button>
       <h3>仲間の追加・入替</h3>
-      ${list("species", "魔物", species.map(m => [m.id, `${m.id} ${m.name}`]), Game.lead(state).id)}
+      ${list("species", "魔物", species.map(m => [m.id, `${m.id} ${m.name}（基礎戦力 ${m.power}）`]), Game.lead(state).id)}
       ${list("rank", "等級", Object.entries(Game.ranks), "0")}
       ${list("prefix", "二つ名", Game.prefixes.map((p, i) => [i, p.name]), 0)}
       <button class="tile wide" value="add">先頭に追加・同種は上書き</button>
-      <p class="note">合成限定種の等級は通常。贈り物と最強種は依頼・合成で入手します。</p>`;
+      <p class="note">戦力は基礎値。等級で上昇します。合成限定種の等級は通常。</p>
+      <button class="tile wide" value="allMonsters">モンスター全開放</button>
+      <p class="note">全種を仲間に加え、図鑑・合成履歴を開放します。EX領域とイオの依頼も完了状態になります。既存の仲間と編成は維持します。</p>`;
   }
 
   function battleTools(b) {
@@ -75,7 +77,7 @@
       const data = new FormData(form);
       const draft = structuredClone(state);
       const error = saveIssue || change(draft, e.submitter.value, key => Number(data.get(key)));
-      if (error || !Game.canResume(draft)) {
+      if (error || !Game.canResume(draft, true)) {
         form.querySelector("[role=alert]").textContent = error || "この変更では再開できないため、保存しませんでした。";
         form.scrollTop = 0;
         return;
@@ -153,6 +155,30 @@
         if (!s.seen.includes(id)) s.seen.push(id);
         const history = species.exclusive ? s.fused : s.caught;
         if (!history.includes(id)) history.push(id);
+        break;
+      }
+      case "allMonsters": {
+        const point = s.point;
+        openRoad(s, Game.regions.length);
+        s.point = point;
+        s.journey.forEach((chapter, i) => {
+          const { stat, count } = Game.regions[i].quest;
+          chapter[stat] = Math.max(chapter[stat], count);
+          chapter.wins = Math.max(chapter.wins, chapter.caught);
+          chapter.quest = "done";
+        });
+        s.giftReceived = true;
+        for (const monster of Game.monsters) {
+          const { id } = monster;
+          if (!s.friends[id]) {
+            const unit = { id, rank: 0, prefix: 0 };
+            unit.hp = Game.maxHp(unit);
+            s.friends[id] = unit;
+          }
+          if (!s.seen.includes(id)) s.seen.push(id);
+          if (!monster.exclusive && !monster.gift && !s.caught.includes(id)) s.caught.push(id);
+        }
+        for (const { child } of Game.recipes) if (!s.fused.includes(child)) s.fused.push(child);
         break;
       }
       case "wild":

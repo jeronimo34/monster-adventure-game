@@ -219,86 +219,92 @@ const Sprites = (() => {
     });
   }
 
-  function celestialSquid(p, phase, rank) {
-    const awake = phase >= 2, eclipse = phase === 3;
-    const sea = eclipse ? ["#45152f", "#b62e42", "#ffbd48"] :
-      awake ? ["#482056", "#ac4184", "#ffaad7"] : ["#123755", "#288e9d", "#86fff3"];
-    const [dark, mid, light] = sea;
-    const pearl = rank === 2 ? "#ffcf54" : rank === 1 ? "#c69aff" : ivory;
-    if (phase) orbit(p, 39.5, 36, 29, 23, 0, mid);
-    if (eclipse) {
-      orbit(p, 39.5, 35, 32, 27, 0, light);
-      orbit(p, 39.5, 35, 31, 26, 0, brass);
-    }
-    p.mirror(() => {
-      // 吸盤のある長い触腕１対と、口を取り巻く腕４対。
-      const y = awake ? 8 : phase ? 17 : 25;
-      tendril(p, [[31, 44, 4], [22, 48, 3], [13, 46, 3], [7, 41, 2], [6, y + 13, 2]], sea);
-      p.poly(ink, 7, y + 18, 2, y + 10, 3, y + 4, 12, y, 11, y + 11);
-      p.poly(mid, 7, y + 15, 4, y + 7, 10, y + 2, 9, y + 11);
-      for (let i = 0; i < 3; i++) p.rect(pearl, 10 - i, y + 4 + i * 4, 2, 2);
-      if (eclipse) {
-        p.oval(ink, 8, 17, 7, 9);
-        p.oval(light, 8, 17, 5, 7);
-        p.oval(pearl, 8, 17, 4, 5);
-        p.oval(ink, 8, 17, 2, 5);
-        p.rect("#ffffff", 6, 14, 2, 2);
-        star(p, 7, 34, 3, light);
-      } else if (awake) star(p, 7, 14, 4, light);
-      tendril(p, [[29, 43, 4], [23, 51, 4], [12, 54, 3], [6, 59, 2], [9, 63, 1], [12, 61, 1]], sea);
-      tendril(p, [[33, 46, 4], [28, 55, 4], [19, 61, 3], [18, 66, 2], [22, 68, 1], [24, 65, 1]], sea);
-      tendril(p, [[37, 46, 4], [35, 56, 3], [30, 63, 3], [31, 69, 2], [35, 70, 1], [36, 67, 1]], sea);
-      tendril(p, [[39, 47, 3], [38, 55, 2], [40, 60, 2], [38, 64, 1]], sea);
-      for (const [x, y] of [[15, 55], [19, 54], [23, 52], [25, 58], [21, 61], [32, 63]]) p.rect(pearl, x, y, 2);
-      if (eclipse) {
-        p.poly(ink, 34, 18, 23, 7, 23, 16, 15, 10, 17, 25, 10, 24, 15, 41, 26, 31);
-        p.poly(brass, 33, 19, 25, 11, 26, 22, 17, 15, 20, 29, 13, 27, 16, 37, 25, 28);
-        p.line(light, 16, 13, 20, 28, 2);
-        p.line(pearl, 24, 9, 29, 18);
-        p.line(pearl, 13, 27, 16, 36);
-        star(p, 14, 54, 3, light);
-      }
-      p.poly(ink, 40, 8, 21, 21, 14, 37, 27, 33, 35, 38);
-      p.poly(dark, 38, 12, 22, 22, 16, 35, 32, 29);
-      p.poly(mid, 39, 9, 22, 21, 17, 32, 28, 23);
-      p.line(light, 22, 21, 16, 33);
-      p.line(pearl, 23, 21, 37, 11);
-    });
-    p.poly(ink, 40, 7, 51, 19, 55, 31, 53, 43, 40, 54, 26, 43, 24, 31, 28, 19);
-    p.poly(dark, 40, 9, 50, 21, 53, 32, 45, 47, 34, 47, 26, 32, 29, 21);
-    p.poly(mid, 40, 9, 48, 20, 50, 31, 38, 37, 28, 30, 31, 20);
-    p.poly(light, 40, 10, 33, 24, 29, 29, 31, 20);
+  function outerGod(p, phase, rank) {
+    const split = phase >= 2, eclipse = phase === 3;
+    const dark = "#211d40", fold = "#493870", rim = "#9580c7";
+    const fire = eclipse ? "#ff5338" : split ? "#ff477b" : "#65ffe2";
+    const gold = rank === 2 ? "#ffcc58" : rank === 1 ? "#cd98ff" : brass;
     if (phase) {
-      orbit(p, 39.5, 19, 23, 10, -5, brass, true);
-      star(p, 18, 27, 3, pearl);
-      star(p, 61, 18, 3, pearl);
+      orbit(p, 39.5, 32, 28, 10, -8, gold);
+      p.mirror(() => {
+        p.poly(ink, 37, 38, 24, 43, 16, 57, 4, 65, 17, 64, 10, 73, 27, 66, 35, 54);
+        p.poly(dark, 31, 42, 18, 58, 9, 64, 21, 61, 15, 70, 28, 63);
+        p.poly(fold, 28, 47, 19, 59, 12, 63, 22, 60);
+        p.line(rim, 20, 58, 13, 62);
+        p.line(gold, 17, 68, 24, 62);
+        star(p, 18, 64, 2, fire);
+        if (split) {
+          p.poly(ink, 38, 16, 25, 10, 14, 5, 21, 17, 31, 22);
+          p.poly(gold, 37, 17, 17, 8, 24, 17, 31, 20);
+          p.line(ivory, 18, 9, 28, 14);
+        }
+      });
+      star(p, 40, 8, 5, fire);
     }
-    if (eclipse) {
-      p.oval(ink, 40, 25, 13, 10);
-      p.oval(light, 40, 25, 11, 8);
-      p.oval(pearl, 40, 25, 10, 6);
-      p.oval(mid, 40, 25, 8);
-      p.oval(ink, 40, 25, 6);
-      star(p, 40, 25, 6, light);
-    } else if (awake) {
-      p.oval(ink, 40, 26, 9, 8);
-      p.oval("#ff745c", 40, 26, 7, 6);
-      p.oval(ink, 40, 26, 4, 6);
-      star(p, 40, 26, 4, pearl);
-    } else if (phase) star(p, 40, 25, 7, pearl);
+    if (split) {
+      if (eclipse) {
+        p.oval(ink, 40, 28, 20);
+        orbit(p, 40, 28, 19, 19, 0, fire);
+      }
+      orbit(p, 40, 28, 18, 18, 0, gold);
+      orbit(p, 40, 28, 15, 15, 0, ivory);
+    }
+
+    function arm(x, y, end) {
+      p.poly(ink, 34, end - 6, x + 9, y + 5, x - 4, y, x, y + 13, 32, end + 6);
+      p.poly(fold, 32, end - 4, x + 8, y + 7, x - 2, y + 3, x + 2, y + 12, 30, end + 3);
+      p.line(rim, x + 6, y + 6, 29, end - 2);
+      p.poly(ink, x, y + 6, x - 6, y - 3, x - 5, y - 9, x - 2, y - 4,
+        x, y - 11, x + 3, y - 3, x + 7, y - 6, x + 4, y + 6);
+      p.poly(bone, x + 1, y + 5, x - 4, y - 3, x - 4, y - 5, x - 1, y - 1,
+        x, y - 8, x + 2, y, x + 5, y - 3, x + 3, y + 5);
+      p.line(ivory, x, y - 6, x, y);
+      p.rect(gold, x - 1, y + 4, 7, 3);
+      p.rect(ivory, x, y + 4, 5);
+    }
+
     p.mirror(() => {
-      p.oval(ink, 30, 40, 9, 8);
-      p.oval(mid, 30, 40, 7, 7);
-      p.oval(pearl, 30, 40, 6, 5);
-      p.oval(eclipse ? light : awake ? "#f43b61" : "#2cbec0", 32, 40, 4, 5);
-      p.oval(ink, 31, 40, 5, 2);
-      p.rect("#ffffff", 29, 38, 2, 2);
-      p.poly(ink, 20, 30, 37, 35, 39, 39, 28, 35);
-      p.line(light, 24, 31, 37, 35);
-      p.line(light, 32, 48, 38, 51);
+      if (split) {
+        star(p, 24, 16, 5, fire);
+        arm(13, 20, 35);
+      }
+      if (eclipse) arm(8, 37, 43);
+      arm(split ? 13 : 12, eclipse ? 54 : split ? 43 : 34, 48);
+      p.poly(ink, 40, 21, 25, 32, 20, 31, 26, 46, 14, 66, 28, 61, 25, 71, 36, 65, 40, 72);
+      p.poly(dark, 40, 25, 24, 34, 29, 46, 19, 62, 32, 56, 29, 67, 40, 59);
+      p.poly(fold, 36, 34, 25, 35, 30, 45, 22, 59, 33, 52);
+      p.line(rim, 25, 35, 29, 41);
+      p.line(gold, 35, 45, 31, 61);
+      p.line(ivory, 31, 61, 28, 64);
+      star(p, 27, 55, 2, fire);
+      p.poly(ink, 40, 10, 31, 18, 25, 30, 35, 41, 40, 43);
+      p.poly(gold, 40, 11, 36, 19, 27, 14, 30, 28, 40, 40);
+      p.line(ivory, 28, 16, 31, 25);
+      p.poly(ink, 40, 18, 29, 22, 31, 33, 40, 41);
+      const edge = split ? 36 : 39;
+      p.poly(bone, edge, 20, 30, 23, 32, 32, edge, 39, edge - 1, 30);
+      p.poly(ivory, edge, 21, 31, 23, 34, 32, edge - 1, 34, edge - 2, 27);
+      if (split) {
+        p.oval(ink, 24, 38, 5, 4);
+        p.oval(fire, 24, 38, 3, 2);
+        p.rect(ink, 24, 36, 1, 5);
+      }
     });
-    p.poly(pearl, 36, 45, 40, 42, 43, 45, 40, 50);
-    p.line(brass, 40, 43, 40, 49);
+    p.oval(ink, 40, 28, split ? 4 : 3, 7);
+    p.oval(fire, 40, 28, split ? 3 : 2, split ? 7 : 5);
+    if (split) p.oval(ink, 40, 28, 1, 5);
+    p.rect(ivory, 39, 25, 2, 2);
+    if (eclipse) {
+      p.oval(ink, 40, 50, 12);
+      p.oval(fire, 40, 50, 10);
+      p.oval(ivory, 40, 50, 8);
+      p.oval(ink, 40, 50, 7);
+      orbit(p, 40, 50, 18, 4, -5, gold, true);
+    } else {
+      p.poly(gold, 40, 40, 48, 49, 40, 61, 32, 49);
+      p.oval(ink, 40, 49, 5, 7);
+      star(p, 40, 49, 5, fire);
+    }
   }
 
   function hatchling(p) {
@@ -360,7 +366,7 @@ const Sprites = (() => {
   function drawMonster(id, phase, rank) {
     const p = new PixelArt(80, 80);
     if (phase && id === Game.regions.at(-1).boss) starDragon(p, phase);
-    else if (id === Game.areas.at(-1).boss) celestialSquid(p, phase, rank);
+    else if (id === Game.areas.at(-1).boss) outerGod(p, phase, rank);
     else if (id === Game.giftId) hatchling(p);
     else if (id === Game.ultimateId) dawnWhale(p);
     else return drawSpecies(p, id, phase, rank);

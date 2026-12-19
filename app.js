@@ -8,6 +8,7 @@ const sentence = document.getElementById("sentence");
 const phrase = document.getElementById("phrase");
 const notice = document.getElementById("notice");
 const storageKey = document.currentScript.dataset.saveKey || "monster-adventure-game:3";
+const debugMode = document.currentScript.dataset.debug === "true";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let saveIssue = "";
 let noticeTimer;
@@ -48,7 +49,7 @@ function load() {
     if (!data) return Game.newGame();
     const s = JSON.parse(data);
     Game.upgradeSave(s);
-    if (Game.canResume(s)) return s;
+    if (Game.canResume(s, debugMode)) return s;
     saveIssue = "セーブデータを読めません。設定で初期化するまで上書きしません。";
   } catch (error) {
     if (!(error instanceof SyntaxError || error instanceof DOMException)) throw error;
@@ -115,6 +116,7 @@ function playSound(name) {
   });
 }
 
+document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("click", syncMusic);
 document.addEventListener("error", e => {
   if (e.target instanceof HTMLImageElement) notify("画像を読み込めません。素材の設定を確認してください。");
@@ -162,7 +164,8 @@ function pet(id, cls = "", phase = 0, rank = state.friends[id]?.rank || 0) {
   const shape = Game.species(id).shape;
   const floating = [1, 4, 7, 12, 13, 16].includes(shape) || id === Game.ultimateId || (phase && finalArea());
   const idle = floating ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
-  return image(Sprites.monster(id, phase, rank), `pet ${idle} rank-${rank} ${cls}`);
+  const outerGod = phase && id === Game.areas.at(-1).boss;
+  return image(Sprites.monster(id, phase, rank), `pet ${idle} rank-${rank} ${cls}${outerGod ? " outer-god" : ""}`);
 }
 const land = (area, node) => image(Scenery.island(area, node), "land");
 const wallet = () => `<span class="currency">${icon("coin")}${state.gold}<small>G</small></span>`;
@@ -450,8 +453,8 @@ function people() {
 function shop() {
   sheet("ショップ", `<div class="balance">${wallet()}</div>` +
     Object.entries(Game.items).map(([key, item]) => `
-      <button class="list-row store" data-do="buy" data-id="${key}" ${state.gold < item.price ? "disabled" : ""}>
-        ${icon(key)}<span class="grow">${item.name} × ${state[key]}<small>${item.info}</small></span>
+      <button class="list-row store" data-do="buy" data-id="${key}" ${state.gold < item.price || (key === "potion" && state.potion >= Game.potionLimit(state)) ? "disabled" : ""}>
+        ${icon(key)}<span class="grow">${item.name} × ${state[key]}${key === "potion" ? ` / ${Game.potionLimit(state)}` : ""}<small>${item.info}${key === "potion" && state.potion >= Game.potionLimit(state) ? "・所持上限" : ""}</small></span>
         <span class="price">${item.price} G</span>
       </button>`).join(""), { back: "town", town: true });
 }
@@ -572,20 +575,24 @@ function previewFuse(id) {
 function bag() {
   sheet("道具", `<div class="balance">${wallet()}</div>
     ${Object.entries(Game.items).map(([key, item]) => `<div class="list-row">
-      ${icon(key)}<span class="grow">${item.name} × ${state[key]}<small>${item.info}</small></span>
+      ${icon(key)}<span class="grow">${item.name} × ${state[key]}${key === "potion" ? ` / ${Game.potionLimit(state)}` : ""}<small>${item.info}</small></span>
       ${key === "potion" ? `<button class="tile compact" data-do="medicine" ${state.potion ? "" : "disabled"}>使う</button>` : ""}
     </div>`).join("")}`);
 }
 
-function party(mode = "leader") {
+let partySelection = null;
+let partySortByStrength = false;
+function party(mode = "leader", selected = null) {
   const heal = mode === "medicine", swap = mode === "swap", smith = mode === "smith";
   const reserves = swap ? [] : Object.keys(state.friends).map(Number).filter(id => !state.party.includes(id));
+  if (partySortByStrength) reserves.sort((a, b) => Game.strength(state.friends[b]) - Game.strength(state.friends[a]) || a - b);
   const title = swap ? "交代する" : heal ? `霊薬 × ${state.potion}` : smith ? "鍛え直す仲間" : "仲間";
   const rows = [...state.party, ...reserves].map((id, i) => {
     const unit = state.friends[id];
-    const disabled = heal ? Game.ratio(unit) === 1 || !state.potion : !smith && (!unit.hp || !i);
-    return `${i === 3 ? "<h3>控え</h3>" : ""}
-      <button class="list-row party-row" data-do="${mode}" data-id="${id}" ${disabled ? "disabled" : ""}>
+    const disabled = heal ? Game.ratio(unit) === 1 || !state.potion : swap && (!unit.hp || !i);
+    return `${i === state.party.length && reserves.length ? `<h3>控え（${partySortByStrength ? "戦力順" : "図鑑番号順"}）</h3>
+      <button class="tile compact" data-do="partySort" data-id="${mode}">${partySortByStrength ? "図鑑番号順にする" : "戦力順にする"}</button>` : ""}
+      <button class="list-row party-row" data-do="${mode === "leader" ? "partyPick" : mode}" data-id="${id}" ${disabled ? "disabled" : ""}>
         ${pet(id)}
         <span class="grow">${status(unit)}
           <small>${bonuses(Game.prefix(unit))}</small>
@@ -593,10 +600,14 @@ function party(mode = "leader") {
           ${Game.species(id).exclusive ? '<small class="exclusive">合成限定</small>' : ""}
           ${unit.rank ? `<small class="rank-${unit.rank}">${Game.ranks[unit.rank]}</small>` : ""}
         </span>
-        <span class="tag">${smith ? "選択" : heal ? "使う" : !i ? "先頭" : swap ? "交代" : "先頭に"}</span>
+        <span class="tag">${smith ? "選択" : heal ? "使う" : swap ? (!i ? "先頭" : "交代") :
+          id === selected ? "選択中" : i === 0 ? "先頭" : i < state.party.length ? `出撃 ${i + 1}` : "控え"}</span>
       </button>`;
   });
-  sheet(title, rows.join(""), { back: heal ? "bag" : smith ? "town" : null, town: smith });
+  const hint = mode === "leader" ? `<p class="note">${selected === null ? "入れ替える仲間を２体選ぼう。" : "入れ替え先を選ぼう。同じ仲間を選ぶと解除します。"}</p>` : "";
+  const add = mode === "leader" && selected !== null && reserves.includes(selected) && state.party.length < 3 ?
+    `<button class="tile wide accent" data-do="partyAdd" data-id="${selected}">選択した仲間を出撃枠に追加</button>` : "";
+  sheet(title, hint + add + rows.join(""), { back: heal ? "bag" : smith ? "town" : null, town: smith });
 }
 
 let dexPage = 0;
@@ -653,6 +664,25 @@ function settings() {
     <button class="list-row" data-do="help">遊び方<b class="right">›</b></button>
     <p class="note">${saveIssue || "このブラウザに自動セーブしています。"}</p>
     <button class="plain danger" data-do="confirm">最初から遊ぶ</button>`);
+}
+
+const helpSlides = [
+  ["assets/help-map.svg", "地図を右へスクロールし、金の道に沿って地点をタップ。領主を倒すと次の領域が開き、霊薬の上限が増える。左上の羅針盤で現在地に戻れる。"],
+  ["assets/help-attack.svg", "技を選び、金色の合図で操作。連続噛みつきは３拍タップ、吸命は長押しして離す。矢印の技はスワイプ。技には再使用待ちがあり、領主戦では異なる技を２つ成功すると星蝕が使える。"],
+  ["assets/help-defense.svg", "金色の合図で、指定方向へのスワイプか防御のタップ。防御は75％軽減、直前のジャスト防御は無傷。防御不可は回避、防御のみはタップ。連撃は１発ずつ対処。"],
+  ["assets/help-journey.svg", "敵のHPを半分以下にして星の石で捕獲。出撃は３体までで、町で親２体を消費して合成できる。同格でも直撃約３回、戦力差２以上では即死も。町と泉で回復し、イオの依頼や謎解きに挑戦。野生戦の撤退は３秒後に65％。"],
+  ["assets/help-extra.svg", `技・捕獲・霊薬・交代はそれぞれ再使用待ちがある。領主戦では撤退不可。野生戦は撤退準備中も防御や取消ができる。捕獲の記録は合成後も残り、二つ名は町で${Game.reforgeCost}Gで再抽選できる。最後の領主は３形態の連戦で再使用待ちが続く。クリア後は町の話を頼りに残響の印を探そう。矢印キーで回避、Space・Enterで防御し、長押しの技はキーを離して発動。`],
+];
+let helpPage = 0;
+function help(page = 0) {
+  helpPage = Math.max(0, Math.min(helpSlides.length - 1, page));
+  const [src, description] = helpSlides[helpPage];
+  sheet("遊び方", `<nav class="help-controls" aria-label="遊び方のページ">
+      <button class="tile compact" data-do="helpPage" data-id="${helpPage - 1}" ${helpPage === 0 ? "disabled" : ""}>前へ</button>
+      <span role="status" aria-live="polite">${helpPage + 1} / ${helpSlides.length}</span>
+      <button class="tile compact" data-do="helpPage" data-id="${helpPage + 1}" ${helpPage === helpSlides.length - 1 ? "disabled" : ""}>次へ</button>
+    </nav>
+    <img class="help-image" src="${src}" alt="${description}">`, { back: "settings", style: "help" });
 }
 
 function ending() {
@@ -858,7 +888,7 @@ async function battleResult(result) {
   render();
   switch (result.event) {
     case "clear": {
-      const lines = [result.text, region().farewell];
+      const lines = [result.text, `霊薬の所持上限が${Game.potionLimit(state)}個に増えた。`, region().farewell];
       if (!finalArea() && region().quest) lines.push(`右への道が開いた。「${Game.regions[here().area + 1].places[0]}」まで金の道をたどろう。`);
       say("領主撃破", lines, finalArea() ? ending : null);
       break;
@@ -884,7 +914,7 @@ function render() {
 const actions = {
   close: closePanel, settings, center: centerMap, look: centerMap, visit, town, people, shop, bag, fusion, previewFuse, smith,
   home: () => visit(region().start),
-  party: () => party(), swap: id => battleCommand("swap", id),
+  party: () => { partySelection = null; party(); }, swap: id => battleCommand("swap", id),
   fuse: id => {
     if (!Game.fuse(state, id)) return notify("親になる魔物を確認しよう。");
     playSound("fusion");
@@ -947,10 +977,28 @@ const actions = {
     party("medicine");
     if (id) notify(`${Game.species(id).name}の体力が戻った。`);
   },
-  leader: id => {
-    if (!Game.setLead(state, id)) return notify("先頭にできません。");
+  partyPick: id => {
+    if (partySelection === null) partySelection = id;
+    else if (partySelection === id) partySelection = null;
+    else {
+      if (!Game.swapParty(state, partySelection, id)) return notify("その仲間とは入れ替えられません。");
+      partySelection = null;
+      render();
+    }
+    party("leader", partySelection);
+  },
+  partyAdd: id => {
+    if (!Game.addParty(state, id)) return notify("出撃枠に追加できません。");
+    partySelection = null;
     render();
     party();
+  },
+  partySort: mode => {
+    const scroll = panel.querySelector(".contents").scrollTop;
+    partySortByStrength = !partySortByStrength;
+    party(mode, mode === "leader" ? partySelection : null);
+    panel.querySelector(".contents").scrollTop = scroll;
+    panel.querySelector('[data-do="partySort"]').focus({ preventScroll: true });
   },
   dex: () => dex(here().area),
   prev: () => dex((dexPage + world().length - 1) % world().length),
@@ -967,19 +1015,13 @@ const actions = {
     save();
     settings();
   },
-  help: () => say("遊び方", [
-    "地図を右へスクロール。金の道をタップし、領主を倒すと次の領域の霧が晴れる。左上の羅針盤で現在地へ。",
-    "戦闘はリアルタイム。技を選んだ場所が入力パッドに変わる。輪が金色になったら、拍ごとにタップ、長押しを離す、またはスワイプ。",
-    "敵の輪も金色が合図。左右か上の矢印に沿って回避するか、パッドか「防御」をタップ。直前の防御なら無傷だ。",
-    "「防御不可」はスワイプ、「防御のみ」はタップ。溜めに惑わされず、連撃は１撃ずつ対処しよう。入力は各１回だ。",
-    "同格でも直撃は約３回で倒れる。戦力が２以上低いと直撃で即死。格上にもとどめは刺せるが、与えるダメージは大きく減る。",
-    "技・捕獲・霊薬・交代には個別の再使用時間がある。領主戦では異なる２種類の技を成功させると、４連撃の「星蝕」を放てる。",
-    "野生の魔物はHP半分以下で捕獲に挑める。強いほど難しいので、できるだけ弱らせよう。「捕獲済み」の記録は合成後も残る。",
-    `撤退は${Game.escapeDelay / 1000}秒後に成功率${Game.escapeRate}％で判定。準備中も防御や取消ができる。領主戦は撤退できない。`,
-    "祠の数独や碑の謎を解くと、希少種の多い狩場が開く。町でイオの依頼を５件とも報告すると、一度きりの贈り物がある。",
-    `合成すると親２体を失う。未発見の親と未合成の子は「？」だ。二つ名はランダムで、町で${Game.reforgeCost}G払うと鍛え直せる。`,
-    "最後の領主は３形態の連戦だ。再使用待ちは形態が変わっても続く。朝が来たら、町の人の話を頼りに３つの残響の印を探そう。",
-  ]),
+  help: () => help(),
+  helpPage: page => {
+    const forward = page > helpPage;
+    help(page);
+    const buttons = panel.querySelectorAll('.help-controls button:not(:disabled)');
+    (forward ? buttons[buttons.length - 1] : buttons[0])?.focus();
+  },
   confirm: () => sheet("最初から遊ぶ", `<p>今のセーブデータが消えます。</p>
     <button class="tile wide" data-do="settings">やめる</button>
     <button class="plain danger" data-do="reset">消して始める</button>`, { back: "settings" }),

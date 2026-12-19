@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 720 900" role="img">
+<rect width="720" height="900" fill="#101825"/><rect x="14" y="14" width="692" height="872" rx="16" fill="none" stroke="#ad8755" stroke-width="3"/><path d="M32 98H688M32 830H688" stroke="#6b573f" stroke-width="2"/>
+<g font-family="'Yu Gothic',Meiryo,sans-serif" fill="#f3ead7"><text x="50" y="70" font-size="35" font-weight="bold" fill="#f0c687">03　敵の攻撃をしのぐ</text>
+<circle cx="160" cy="232" r="91" fill="#1a2433" stroke="#fdcc6d" stroke-width="7"/><circle cx="160" cy="232" r="67" fill="none" stroke="#e78347" stroke-width="4"/><text x="160" y="224" text-anchor="middle" font-size="24" fill="#ffe5a0">金色</text><text x="160" y="257" text-anchor="middle" font-size="24" fill="#ffe5a0">で入力</text>
+<text x="292" y="204" font-size="27" font-weight="bold" fill="#f0c687">予兆の輪を見よう</text><text x="292" y="245" font-size="24">合図に合わせて回避・防御。</text><text x="292" y="281" font-size="24">１撃につき入力は１回。</text>
+<g font-size="25"><rect x="50" y="363" width="620" height="81" rx="12" fill="#223244"/><text x="72" y="414" fill="#a6e9e5">←　→　↑</text><text x="275" y="414">指定方向へスワイプ</text>
+<rect x="50" y="456" width="620" height="81" rx="12" fill="#312a32"/><text x="72" y="507" fill="#ffbf8b">防御</text><text x="275" y="507">タップで75％軽減</text>
+<rect x="50" y="549" width="620" height="81" rx="12" fill="#3c3227"/><text x="72" y="600" fill="#ffe79b">ジャスト防御</text><text x="275" y="600">直前のタップで無傷</text></g>
+<text x="55" y="708" font-size="25">「防御不可」はスワイプ、</text><text x="55" y="748" font-size="25">「防御のみ」はタップ。連撃は１発ずつ！</text>
+<text x="360" y="867" font-size="20" text-anchor="middle" fill="#c2ae8a">星わたりの冒険　・　冒険の手引き</text></g></svg>

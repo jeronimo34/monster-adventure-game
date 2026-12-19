@@ -10,14 +10,13 @@ function battleScreen() {
   screenRoot.innerHTML = `<section class="battle">
     <header class="battle-title night">${icon(boss ? "crown" : "paw")}${here().name}<small class="rank-${b.foe.rank}">${type}</small></header>
     <div class="field">
-      <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}
-        <span class="omen" aria-hidden="true"></span>
-      </div>
+      <div class="actor foe ${boss ? "boss" : ""}">${stage}${pet(b.foe.id, "fighter", b.phase, b.foe.rank)}</div>
       <div class="battle-stats foe-stats night"></div>
       <div class="actor ally">${stage}</div>
       <div class="battle-stats ally-stats night"></div>
       <p class="feedback" role="status">技を選び、指はそのまま下のパッドで入力。</p>
       <button class="timing" hidden></button>
+      <span class="omen" aria-hidden="true" hidden></span>
       <div class="threat" role="status" hidden></div>
       <div class="escape" hidden></div>
     </div>
@@ -31,7 +30,7 @@ function battleScreen() {
   const root = screenRoot.querySelector(".battle");
   const find = selector => root.querySelector(selector);
   const ally = find(".ally"), foe = find(".foe");
-  const field = find(".field"), threat = find(".threat"), escape = find(".escape");
+  const field = find(".field"), threat = find(".threat"), omen = find(".omen"), escape = find(".escape");
   const message = find(".feedback"), commands = find(".commands"), pad = find(".timing"), traces = find(".traces");
   const combat = find(".combat"), inputPad = find(".input-pad");
   const controller = new AbortController();
@@ -65,7 +64,7 @@ function battleScreen() {
       command("guard", "shield", "防御", "金の輪で") +
       (boss ? skill("burst") :
         command("catch", "stone", "捕獲", !state.stone ? "石がない" : rate ? `${rate}% · ×${state.stone}` : "HP 半分以下", rate && state.stone)) +
-      command("potion", "potion", "霊薬", `× ${state.potion}`) +
+      command("potion", "potion", "霊薬", `${state.potion} / ${Game.potionLimit(state)}`) +
       command("swap", "paw", "交代", "仲間を選択") +
       command("flee", "flag", leaving ? "撤退取消" : "撤退", boss ? "領主戦不可" :
         leaving ? "準備中" : `${Game.escapeDelay / 1000}秒・${Game.escapeRate}%`, leaving);
@@ -124,15 +123,14 @@ function battleScreen() {
   function paint() {
     const left = Game.remaining(b);
     const soon = Game.windingUp(b);
-    const waiting = soon && left > warning;
     const now = left <= Game.guardWindow(b);
     if (soon && panel.open) closePanel();
     const imminent = Game.canDefend(b);
     const windup = soon && b.shield !== "frost" && !b.defense;
     foe.classList.toggle("windup", windup);
-    foe.classList.toggle("delaying", windup && waiting);
+    omen.hidden = !windup;
     root.classList.toggle("strike", imminent && now);
-    if (windup) foe.style.setProperty("--closing", Math.min(left / warning, 1));
+    if (windup) omen.style.setProperty("--closing", Math.min(left / warning, 1));
     message.hidden = imminent || !!b.action;
     threat.hidden = !imminent;
     inputPad.hidden = !b.action && !imminent;
@@ -140,11 +138,11 @@ function battleScreen() {
     if (imminent) {
       const attack = Game.incoming(b);
       const side = Game.direction(b);
-      const cue = `${b.swings}-${waiting}-${now}`;
+      const cue = `${b.swings}-${now}`;
       if (threat.dataset.cue !== cue) {
         threat.dataset.cue = cue;
         const group = attack.hits ? `${attack.hits}連撃 ${attack.step}/${attack.hits}　` : "";
-        const when = waiting ? "溜め…待て" : now ? "今！" : "金色で！";
+        const when = now ? "今！" : "金色で！";
         const guard = attack.mode === "guard";
         const dodge = attack.mode === "dodge";
         const response = guard ? "追尾・防御のみ" : `${sides[side]}へスワイプ${dodge ? "・防御不可" : " / 防御"}`;

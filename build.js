@@ -11,7 +11,7 @@ let html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 if (debug) {
   const entry = '<script defer src="app.js"></script>';
   if (!html.includes(entry)) throw new Error("Cannot find the game entry script");
-  html = html.replace(entry, `<script defer src="app.js" data-save-key="monster-adventure-game:debug:3"></script>
+  html = html.replace(entry, `<script defer src="app.js" data-save-key="monster-adventure-game:debug:3" data-debug="true"></script>
   <script defer src="debug.js"></script>`);
   files.push("debug.js");
 }

@@ -3,6 +3,86 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const game = require("../game");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+test("出撃枠と控えの任意の仲間を入れ替え、倒れた仲間は先頭にできない", () => {
+  const s = game.newGame();
+  for (const id of [2, 3, 4]) {
+    const unit = { id, rank: 0, prefix: 0 };
+    unit.hp = game.maxHp(unit);
+    s.friends[id] = unit;
+    s.seen.push(id);
+  }
+  s.party = [1, 2, 3];
+  assert.ok(game.swapParty(s, 2, 4));
+  assert.deepEqual(s.party, [1, 4, 3]);
+  assert.ok(game.swapParty(s, 3, 4));
+  assert.deepEqual(s.party, [1, 3, 4]);
+  s.friends[2].hp = 0;
+  assert.equal(game.swapParty(s, 1, 2), false);
+  assert.equal(game.swapParty(s, 1, 99), false);
+  assert.ok(game.swapParty(s, 3, 2));
+  assert.deepEqual(s.party, [1, 2, 4]);
+  assert.ok(game.canResume(s));
+  assert.ok(game.visit(s, 1, 0));
+  assert.equal(game.swapParty(s, 1, 4), false);
+  const short = game.newGame();
+  short.friends[2] = s.friends[2];
+  short.seen.push(2);
+  assert.ok(game.addParty(short, 2));
+  assert.deepEqual(short.party, [1, 2]);
+  assert.equal(game.addParty(short, 2), false);
+  assert.ok(game.canResume(short));
+});
+
+test("デバッグ全開放は全種を所持し既存編成を維持して専用セーブで再開できる", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "debug.js"), "utf8")
+    .replace("})();", "globalThis.change = change; })();");
+  const element = () => ({ style: {}, setAttribute() {}, append() {} });
+  const context = { Game: game, document: { createElement: element, body: element() } };
+  vm.runInNewContext(source, context);
+  const s = game.newGame();
+  s.friends[1].hp = 12;
+  for (let i = 0; i < 2; i++) {
+    assert.equal(context.change(s, "allMonsters", () => 0), undefined);
+    assert.equal(Object.keys(s.friends).length, game.monsters.length);
+    assert.deepEqual(s.party, [1]);
+    assert.equal(s.friends[1].hp, 12);
+    assert.ok(game.monsters.every(({ id }) => s.seen.includes(id) && s.friends[id]));
+    assert.ok(game.extraOpen(s));
+    assert.ok(game.allQuestsDone(s));
+    assert.ok(game.canResume(JSON.parse(JSON.stringify(s)), true));
+    assert.equal(game.canResume(s), false);
+  }
+  assert.equal(game.fuse(s, game.ultimateId), false);
+});
+
+test("控えの戦力順は等級を含み、出撃順と選択中の仲間を維持する", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const partyCode = source.slice(source.indexOf("let partySelection ="), source.indexOf("let dexPage ="));
+  const state = game.newGame();
+  for (const [id, rank] of [[2, 3], [3, 0], [21, 0]]) {
+    const unit = { id, rank, prefix: 0 };
+    unit.hp = game.maxHp(unit);
+    state.friends[id] = unit;
+  }
+  let html = "";
+  const context = {
+    state, Game: game, pet: () => "", status: () => "", bonuses: () => "",
+    sheet: (_, content) => { html = content; },
+  };
+  vm.createContext(context);
+  vm.runInContext(partyCode, context);
+  const ids = () => [...html.matchAll(/data-do="partyPick" data-id="(\d+)"/g)].map(match => Number(match[1]));
+  vm.runInContext("party('leader', 3)", context);
+  assert.deepEqual(ids(), [1, 2, 3, 21]);
+  vm.runInContext("partySortByStrength = true; party('leader', 3)", context);
+  assert.deepEqual(ids(), [1, 2, 21, 3]);
+  assert.match(html, /選択中/);
+  assert.deepEqual(state.party, [1]);
+});
 
 function play(s, move, offset = 0) {
   const b = s.battle;
@@ -100,6 +180,40 @@ function defeatBoss(s, area) {
   assert.equal(game.reachable(s, next), area < 4);
   assert.equal(game.reachable(s, next + 1), false);
 }
+
+test("霊薬の上限は領主撃破後に増え、旧セーブの超過分は維持される", () => {
+  const s = game.newGame();
+  s.gold = 2000;
+  assert.equal(game.potionLimit(s), 3);
+  assert.equal(game.buy(s, "potion"), false);
+  assert.equal(s.gold, 2000);
+  s.potion = 6;
+  assert.ok(game.canResume(JSON.parse(JSON.stringify(s))));
+  assert.equal(game.buy(s, "potion"), false);
+  assert.equal(s.potion, 6);
+  for (let count = 5; count >= 2; count--) {
+    game.lead(s).hp = 1;
+    assert.ok(game.heal(s, 1));
+    assert.equal(s.potion, count);
+    if (count >= 3) assert.equal(game.buy(s, "potion"), false);
+  }
+  assert.ok(game.buy(s, "potion"));
+  assert.equal(s.potion, 3);
+
+  for (const area of [0, 4, 5]) {
+    const battle = startBoss(area);
+    const limit = 3 + area;
+    assert.equal(game.potionLimit(battle), limit);
+    for (let phase = 1; phase <= game.areas[area].phases.length; phase++) {
+      waitFor(battle, "attack");
+      battle.battle.foe.hp = 1;
+      const result = play(battle, "attack");
+      assert.equal(result.event, phase === game.areas[area].phases.length ? "clear" : "phase");
+      assert.equal(game.potionLimit(battle), limit + (result.event === "clear" ? 1 : 0));
+    }
+    assert.ok(game.canResume(JSON.parse(JSON.stringify(battle))));
+  }
+});
 
 test("場面に応じて通常戦・領主・最終領主・EX領主のBGMを選ぶ", () => {
   const s = game.newGame();
@@ -367,7 +481,7 @@ test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。
   }
 });
 
-test("後半の３連撃は回避・防御・上回避の順。溜め中の早押しと再開後の判定", () => {
+test("後半の３連撃は回避・防御・上回避の順。早押しと再開後の判定", () => {
   const s = startBoss(4);
   const b = s.battle;
   assert.ok(game.guardWindow(b) < game.timing.guard);
@@ -386,9 +500,63 @@ test("後半の３連撃は回避・防御・上回避の順。溜め中の早�
   assert.equal(game.direction(b), "up");
   evade(s);
   game.advance(s, game.remaining(b) - game.timing.warning - 500);
+  assert.equal(game.canDefend(b), false);
+  game.advance(s, 500);
   assert.ok(game.canDefend(b));
   assert.equal(game.react(s, "guard").text, "早すぎる！");
   assert.equal(game.advance(s, game.remaining(b))[0].event, "lost");
+});
+
+test("変更した魔物の戦力と旧戦闘・候補データを引き継ぐ", () => {
+  for (const [id, power] of [[game.ultimateId, 22], [126, 21], [118, 20]]) {
+    assert.equal(game.strength({ id, rank: 0, prefix: 0 }), power);
+  }
+  const s = startBoss(5);
+  s.battle = null;
+  assert.ok(game.visit(s, game.areas[5].start + 7, .9, 0, 0));
+  assert.equal(s.battle.foe.id, 118);
+  const b = s.battle, newMax = b.total;
+  b.total = newMax - 24;
+  b.foe.hp = Math.floor(b.total / 2);
+  const expectedHp = Math.round(newMax * b.foe.hp / b.total);
+  game.upgradeSave(s);
+  assert.equal(b.total, newMax);
+  assert.equal(b.foe.hp, expectedHp);
+  assert.ok(game.canResume(s));
+  game.upgradeSave(s);
+  assert.equal(b.foe.hp, expectedHp);
+
+  s.battle = null;
+  for (const [id, increase] of [[118, 3], [126, 2]]) {
+    const unit = { id, rank: 0, prefix: 0 };
+    unit.hp = game.maxHp(unit) - increase * 8;
+    s.friends[id] = { ...unit };
+    if (!s.seen.includes(id)) s.seen.push(id);
+    s.candidate = { ...unit };
+    game.upgradeSave(s);
+    assert.equal(s.candidate.hp, game.maxHp(unit));
+    assert.equal(s.friends[id].hp, unit.hp);
+    assert.ok(game.canResume(s));
+  }
+});
+
+test("ディレイなしで予兆は常に着弾1450ms前、大技と連撃は維持", () => {
+  for (const [area, phase] of [[1, 0], [4, 1], [4, 3], [5, 1], [5, 3]]) {
+    const s = startBoss(area), b = s.battle;
+    b.phase = phase;
+    for (let swing = 1; swing <= 24; swing++) {
+      b.swings = swing;
+      const attack = game.incoming(b);
+      assert.equal(attack.delay, undefined);
+      assert.equal(game.interval(b), attack.step > 1 ?
+        1450 - area * 100 - Math.max(0, phase - 1) * 60 : phase ? 4500 - phase * 200 : 4800);
+      b.hitAt = b.time + game.timing.warning + 1;
+      assert.equal(game.windingUp(b), false);
+      b.hitAt--;
+      assert.equal(game.windingUp(b), true);
+      assert.equal(game.charged(b), phase > 0 && (!!attack.heavy || swing % 3 === 2));
+    }
+  }
 });
 
 test("旧EX戦から第３形態へ進み、４連撃をしのいで初めて領主撃破になる", () => {
@@ -552,14 +720,15 @@ test("野生の子を捕獲しても合成先は未発見。合成後の比較�
 
 test("ショップ、町での依頼と泉の初回報酬", () => {
   const s = game.newGame();
-  s.gold = 99;
+  s.gold = 39;
   assert.equal(game.buy(s, "stone"), false);
   s.gold++;
   assert.ok(game.buy(s, "stone"));
   assert.equal(s.gold, 0);
-  s.gold = 199;
+  s.gold = 29;
   assert.equal(game.buy(s, "potion"), false);
   s.gold++;
+  s.potion--;
   assert.ok(game.buy(s, "potion"));
   assert.equal(s.gold, 0);
   assert.ok(game.quest(s));
@@ -804,7 +973,8 @@ test("全84地点の踏破。封印は段階的に難しくなり、イオの依
   assert.ok(!restored.friends[game.giftId] && !restored.friends[126]);
   assert.equal(game.claimGift(restored), false);
   assert.equal(game.canResume({ ...restored, giftReceived: false }), false);
-  assert.ok(game.strength(restored.friends[game.ultimateId]) > Math.max(...game.monsters.slice(0, -1).map(m => m.power + 2)));
+  assert.equal(game.strength(restored.friends[game.ultimateId]), 22);
+  assert.ok(game.strength(restored.friends[game.ultimateId]) >= Math.max(...game.monsters.slice(0, -1).map(m => m.power + (m.exclusive ? 0 : 2))));
 });
 
 test("封印を解かずに全５領域を進み、最後の第３形態を倒すまでクリアにならない", () => {

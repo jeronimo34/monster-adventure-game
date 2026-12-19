@@ -190,27 +190,45 @@ const Scenery = (() => {
     skyline(p, theme, rand, 0, h * .23, 13, false);
     p.ctx.restore();
     p.glow("#eb1f36bc", x, y, r * 2.5);
-    for (let arm = 0; arm < 20; arm++) {
-      let ox = x, oy = y;
-      for (let i = 1; i <= 60; i++) {
-        const t = i / 60, a = arm * .314 + .54 * Math.sin(5 * t + arm) + .14 * Math.cos(15 * t + arm);
-        const nx = x + r * 3.5 * t * Math.cos(a), ny = y + r * 2.25 * t * Math.sin(a);
-        p.line("#260e27", ox, oy, nx, ny, 1 + Math.floor((1 - t) ** 2 * r * .27));
-        p.line("#bf3045", ox, oy, nx, ny);
-        ox = nx; oy = ny;
+    const arms = Array.from({ length: 14 }, (_, i) => {
+      const angle = (i + .25) * Math.PI / 7;
+      return { dx: Math.cos(angle), dy: Math.sin(angle), offset: i * 2.4, speed: 3 + i % 3 };
+    });
+    function tendrils(frame, t) {
+      for (const { dx, dy, offset, speed } of arms) {
+        let ox = x + r * dx, oy = y + r * .63 * dy;
+        for (let i = 1; i <= 40; i++) {
+          const u = i / 40, wave = 10 * u + offset - speed * t;
+          const curl = u * (.56 * Math.sin(wave) + .16 * Math.sin(2 * wave));
+          const nx = x + r * ((1 + 2.65 * u) * dx - curl * dy);
+          const ny = y + r * ((.63 + 1.8 * u) * dy + curl * dx);
+          const width = 1 + Math.floor(r * .19 * (1 - u) ** 1.5);
+          const d = Math.floor(width / 2);
+          frame.line("#260e27", ox - d, oy - d, nx - d, ny - d, width);
+          frame.line("#b23149", ox, oy - d * .6, nx, ny - d * .6);
+          ox = nx; oy = ny;
+        }
       }
     }
-    p.oval(ink, x, y, r * 1.32, Math.round(.87 * r));
-    p.oval("#9f2639", x, y, r * 1.24, Math.round(.74 * r));
-    p.oval("#ed5b3e", x, y, r * .76);
+    const iris = new PixelArt(2 * r + 1, 2 * r + 1);
+    iris.oval("#ed5b3e", r, r, Math.round(r * .76));
     for (let i = 0; i < r * 6; i++) {
       const a = i / r * 1.047, size = (.48 + rand(26) / 100) * r;
-      p.line(rand(2) ? "#ffa744" : "#bf2e30", x, y, x + Math.sin(a) * size, y + Math.cos(a) * size);
+      iris.line(rand(2) ? "#ffa744" : "#bf2e30", r, r, r + Math.sin(a) * size, r + Math.cos(a) * size);
     }
-    p.glow("#fff29cac", x, y, r * .75);
+    iris.glow("#fff29cac", r, r, r * .75);
     function gaze(frame, t) {
+      tendrils(frame, t);
+      frame.oval(ink, x, y, r * 1.32, Math.round(.87 * r));
+      frame.oval("#9f2639", x, y, r * 1.24, Math.round(.74 * r));
       const cx = x + Math.round(r * .24 * Math.sin(t * 3) ** 3);
       const cy = y + Math.round(r * .09 * Math.sin(t * 5));
+      frame.ctx.save();
+      frame.ctx.beginPath();
+      frame.ctx.ellipse(x, y, r * 1.24, Math.round(.74 * r), 0, 0, 2 * Math.PI);
+      frame.ctx.clip();
+      frame.ctx.drawImage(iris.canvas, cx - r, cy - r);
+      frame.ctx.restore();
       frame.oval(ink, cx, cy, r * (.265 + .035 * Math.sin(t * 7)), Math.round(.49 * r));
       frame.oval("#fff5db", cx - r * .14, cy - r * .32, 3);
       const blink = Math.max(0, Math.sin(4 * t)) ** 100;

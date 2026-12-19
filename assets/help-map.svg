@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 720 900" role="img">
+<rect width="720" height="900" fill="#101825"/><rect x="14" y="14" width="692" height="872" rx="16" fill="none" stroke="#ad8755" stroke-width="3"/><path d="M32 98H688M32 830H688" stroke="#6b573f" stroke-width="2"/>
+<g font-family="'Yu Gothic',Meiryo,sans-serif" fill="#f3ead7"><text x="50" y="70" font-size="35" font-weight="bold" fill="#f0c687">01　地図を進もう</text>
+<rect x="45" y="125" width="630" height="285" rx="18" fill="#1b2b39" stroke="#4c6972" stroke-width="2"/>
+<path d="M94 295 Q195 172 290 290 T475 255 T625 228" fill="none" stroke="#e8c788" stroke-width="6" stroke-dasharray="3 13" stroke-linecap="round"/>
+<g fill="#203647" stroke="#d7a866" stroke-width="3"><circle cx="105" cy="283" r="36"/><circle cx="290" cy="290" r="36"/><circle cx="477" cy="253" r="36"/><circle cx="620" cy="229" r="36"/></g>
+<path d="M88 285l17-18 17 18v15H88zM275 301v-23l15-14 15 14v23zm185-29v-29l17-15 17 15v29zm144-20v-30l16-18 16 18v30z" fill="#edd4a1"/>
+<g font-size="21" text-anchor="middle" fill="#fae2ad"><text x="105" y="356">町</text><text x="290" y="356">戦闘</text><text x="477" y="318">領主</text><text x="620" y="294">次の領域</text></g>
+<path d="M116 152h86m-13-9 13 9-13 9" stroke="#f8dca6" stroke-width="4" fill="none"/><text x="215" y="160" font-size="22">地図を右へスクロール</text>
+<g font-size="27"><text x="58" y="478" fill="#f0c687" font-weight="bold">金の道をたどる</text><text x="58" y="519">地点をタップして移動・探索。</text>
+<text x="58" y="594" fill="#f0c687" font-weight="bold">領主を倒して次の領域へ</text><text x="58" y="635">霊薬の所持上限も１つ増える。</text>
+<text x="58" y="710" fill="#f0c687" font-weight="bold">迷ったら左上の羅針盤</text><text x="58" y="751">現在地へ地図を戻せる。</text></g>
+<text x="360" y="867" font-size="20" text-anchor="middle" fill="#c2ae8a">星わたりの冒険　・　冒険の手引き</text></g></svg>

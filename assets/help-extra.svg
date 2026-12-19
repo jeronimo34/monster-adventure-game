@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 720 900" role="img">
+<rect width="720" height="900" fill="#101825"/><rect x="14" y="14" width="692" height="872" rx="16" fill="none" stroke="#ad8755" stroke-width="3"/><path d="M32 98H688M32 830H688" stroke="#6b573f" stroke-width="2"/>
+<g font-family="'Yu Gothic',Meiryo,sans-serif" fill="#f3ead7"><text x="50" y="70" font-size="35" font-weight="bold" fill="#f0c687">05　知っておきたいこと</text>
+<g font-size="25">
+<circle cx="88" cy="158" r="25" fill="#41536a" stroke="#b0dad3" stroke-width="3"/><text x="88" y="168" text-anchor="middle" fill="#f8db95">1</text><text x="130" y="153" fill="#f0c687" font-weight="bold">戦闘の準備</text><text x="130" y="188">技・捕獲・霊薬・交代はそれぞれ</text><text x="130" y="223">使用後に再使用まで時間が必要。</text>
+<circle cx="88" cy="287" r="25" fill="#41536a" stroke="#b0dad3" stroke-width="3"/><text x="88" y="297" text-anchor="middle" fill="#f8db95">2</text><text x="130" y="282" fill="#f0c687" font-weight="bold">領主戦と撤退</text><text x="130" y="317">領主戦では撤退できない。</text><text x="130" y="352">野生戦の撤退準備中も防御や取消が可能。</text>
+<circle cx="88" cy="416" r="25" fill="#41536a" stroke="#b0dad3" stroke-width="3"/><text x="88" y="426" text-anchor="middle" fill="#f8db95">3</text><text x="130" y="411" fill="#f0c687" font-weight="bold">仲間の記録</text><text x="130" y="446">捕獲の記録は合成後も残る。</text><text x="130" y="481">二つ名は町で80Gで再抽選できる。</text>
+<circle cx="88" cy="545" r="25" fill="#41536a" stroke="#b0dad3" stroke-width="3"/><text x="88" y="555" text-anchor="middle" fill="#f8db95">4</text><text x="130" y="540" fill="#f0c687" font-weight="bold">最後の領主とその先</text><text x="130" y="575">最後は３形態の連戦。再使用待ちは続く。</text><text x="130" y="610">クリア後は町の話を頼りに残響の印を探そう。</text>
+<circle cx="88" cy="674" r="25" fill="#41536a" stroke="#b0dad3" stroke-width="3"/><text x="88" y="684" text-anchor="middle" fill="#f8db95">5</text><text x="130" y="669" fill="#f0c687" font-weight="bold">キーボード操作</text><text x="130" y="704">矢印キーで回避、Space・Enterで防御。</text><text x="130" y="739">長押しの技はキーを離して発動。</text>
+</g><text x="360" y="867" font-size="20" text-anchor="middle" fill="#c2ae8a">星わたりの冒険　・　冒険の手引き</text></g></svg>
