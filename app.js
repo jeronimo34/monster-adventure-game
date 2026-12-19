@@ -79,21 +79,40 @@ function save() {
 const music = new Audio();
 music.loop = true;
 music.volume = 0.35;
+const activeSounds = new Set();
+const failedSounds = new Set();
 let track;
 function syncMusic() {
-  const scene = state.battle ? (state.battle.phase ? "boss" : "battle") : panel.open && panel.dataset.town ? "town" : "map";
-  const src = state.muted ? null : MOD.music[scene];
+  const scene = Game.musicScene(state, panel.open && !!panel.dataset.town);
+  const fallback = { final3: "final", ex3: "ex" }[scene] || scene;
+  const src = state.muted ? null : MOD.music[scene] || MOD.music[fallback] ||
+    (state.battle?.phase && MOD.music.boss) || null;
   if (track === src) return;
   track = src;
   music.pause();
   if (src) {
     music.src = src;
     music.play().catch(error => {
-      if (error.name === "AbortError") return;
+      if (track !== src || error.name === "AbortError") return;
       track = null;
       if (error.name !== "NotAllowedError") notify("BGMを再生できません。素材の設定を確認してください。");
     });
   }
+}
+
+function playSound(name) {
+  const src = MOD.sounds?.[name];
+  if (state.muted || !src || failedSounds.has(src)) return;
+  const sound = new Audio(src);
+  sound.volume = name === "select" ? 0.09 : 0.22;
+  activeSounds.add(sound);
+  sound.addEventListener("ended", () => activeSounds.delete(sound), { once: true });
+  sound.play().catch(error => {
+    activeSounds.delete(sound);
+    if (error.name === "AbortError" || error.name === "NotAllowedError") return;
+    failedSounds.add(src);
+    notify("効果音を再生できません。素材の設定を確認してください。");
+  });
 }
 
 document.addEventListener("click", syncMusic);
@@ -630,7 +649,7 @@ function details(id) {
 function settings() {
   sheet("設定", `
     <button class="list-row" data-do="speed">文字送り<span class="tag right">${state.instant ? "一瞬" : "ふつう"}</span></button>
-    ${Object.keys(MOD.music).length ? `<button class="list-row" data-do="sound">BGM<span class="tag right">${state.muted ? "オフ" : "オン"}</span></button>` : ""}
+    ${Object.keys(MOD.music).length || Object.keys(MOD.sounds || {}).length ? `<button class="list-row" data-do="sound">サウンド<span class="tag right">${state.muted ? "オフ" : "オン"}</span></button>` : ""}
     <button class="list-row" data-do="help">遊び方<b class="right">›</b></button>
     <p class="note">${saveIssue || "このブラウザに自動セーブしています。"}</p>
     <button class="plain danger" data-do="confirm">最初から遊ぶ</button>`);
@@ -663,6 +682,7 @@ function echoMessage(before, id) {
 }
 
 function sealOpened(before, id) {
+  playSound("success");
   closePanel();
   render();
   const destination = region().places[Game.seals[here().node]];
@@ -819,6 +839,7 @@ function visit(id) {
 }
 
 async function battleResult(result) {
+  if (result.event === "win" || result.event === "clear") playSound("success");
   if (result.event === "lost") {
     const veil = document.createElement("div");
     veil.className = "nightfall";
@@ -866,6 +887,7 @@ const actions = {
   party: () => party(), swap: id => battleCommand("swap", id),
   fuse: id => {
     if (!Game.fuse(state, id)) return notify("親になる魔物を確認しよう。");
+    playSound("fusion");
     render();
     if (state.candidate) return;
     sheet("新しい命", `<div class="summary birth">${pet(id)}<h3>${unitName(state.friends[id])}が生まれた！</h3>
@@ -892,6 +914,7 @@ const actions = {
   },
   rest: () => {
     Game.rest(state);
+    playSound("prayer");
     render();
     say("休憩所", ["仲間たちの体力が全回復した。"]);
   },
@@ -918,6 +941,7 @@ const actions = {
   medicine: id => {
     if (id) {
       if (!Game.heal(state, id)) return notify("霊薬を使えません。");
+      playSound("prayer");
       render();
     }
     party("medicine");
@@ -934,7 +958,15 @@ const actions = {
   species: details,
   backDex: () => dex(dexPage),
   speed: () => { state.instant = !state.instant; save(); settings(); },
-  sound: () => { state.muted = !state.muted; save(); settings(); },
+  sound: () => {
+    state.muted = !state.muted;
+    if (state.muted) {
+      for (const sound of activeSounds) sound.pause();
+      activeSounds.clear();
+    }
+    save();
+    settings();
+  },
   help: () => say("遊び方", [
     "地図を右へスクロール。金の道をタップし、領主を倒すと次の領域の霧が晴れる。左上の羅針盤で現在地へ。",
     "戦闘はリアルタイム。技を選んだ場所が入力パッドに変わる。輪が金色になったら、拍ごとにタップ、長押しを離す、またはスワイプ。",
@@ -964,6 +996,7 @@ document.addEventListener("click", e => {
   if (!button || speech.open || button.disabled) return;
   const { do: name, id } = button.dataset;
   actions[name](/^\d+$/.test(id) ? Number(id) : id);
+  playSound("select");
 });
 window.addEventListener("resize", () => {
   skyLayers = [];

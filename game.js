@@ -251,6 +251,14 @@ const Game = (() => {
   const damageScale = (attacker, target) => (100 + prefix(attacker).attack) * (100 - prefix(target).defense) / 10000;
   const ratio = unit => unit.hp / maxHp(unit);
   const here = state => points[state.battle?.point ?? state.point];
+  function musicScene(state, town = false) {
+    if (!state.battle) return town ? "town" : "map";
+    if (!state.battle.phase) return "battle";
+    const area = here(state).area;
+    if (area === regions.length) return state.battle.phase === 3 ? "ex3" : "ex";
+    if (area === regions.length - 1) return state.battle.phase === 3 ? "final3" : "final";
+    return "boss";
+  }
   const progress = state => state.journey[here(state).area];
   const lead = state => state.friends[state.party[0]];
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
@@ -866,7 +874,7 @@ const Game = (() => {
   }
 
   return {
-    regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
+    regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, musicScene, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
     monsters, species, ranks, strength, maxHp, ratio, lead, setLead, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
     newGame, upgradeSave, canResume, items, buy, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
     arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,

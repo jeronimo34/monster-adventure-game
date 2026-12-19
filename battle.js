@@ -200,6 +200,13 @@ function battleScreen() {
 
   function effects(result) {
     const { event, move, grade, damage, healed, defense } = result;
+    if (grade) playSound(move);
+    if (event === "lost") playSound("defeat");
+    else if (event === "caught" || event === "phase") playSound(event);
+    else if (event === "defense" && defense) playSound(defense);
+    else if (event === "enemy" && damage) playSound("hit");
+    else if (event === "start") playSound("select");
+    else if (move === "potion") playSound("prayer");
     if (event === "enemy" || event === "lost") {
       if (result.frozen) impact(foe, "frost", "封じた！");
       else animate(foe, ["-50% 0", "-78% 12%", "-50% 0"]);

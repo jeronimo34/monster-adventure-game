@@ -101,6 +101,20 @@ function defeatBoss(s, area) {
   assert.equal(game.reachable(s, next + 1), false);
 }
 
+test("場面に応じて通常戦・領主・最終領主・EX領主のBGMを選ぶ", () => {
+  const s = game.newGame();
+  assert.equal(game.musicScene(s), "map");
+  assert.equal(game.musicScene(s, true), "town");
+  for (const [area, phase, expected] of [
+    [0, 0, "battle"], [0, 1, "boss"], [4, 0, "battle"], [5, 0, "battle"],
+    [4, 1, "final"], [4, 2, "final"], [4, 3, "final3"],
+    [5, 1, "ex"], [5, 2, "ex"], [5, 3, "ex3"],
+  ]) {
+    s.battle = { point: game.areas[area].start + 6, phase };
+    assert.equal(game.musicScene(s, true), expected);
+  }
+});
+
 test("本編とEXの野生120種を設定確率で抽選し、合成限定種と贈り物はどの狩場にも出ない", () => {
   const found = new Set();
   for (const region of game.areas) {
