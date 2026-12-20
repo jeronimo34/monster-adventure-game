@@ -87,7 +87,7 @@ const region = () => Game.areas[here().area];
 const chapter = () => Game.progress(state);
 const finalArea = () => here().area === Game.regions.length - 1;
 const world = () => Game.world(state);
-const catalogSize = () => Game.monsters.filter(m => world()[m.area]).length;
+const catalogSize = () => Game.catalog(state).length;
 
 function save() {
   if (saveIssue) return;
@@ -141,9 +141,9 @@ function unlockSound() {
   });
 }
 
-let track;
+let track, captureMusic = false;
 function musicSource() {
-  const scene = Game.musicScene(state, panel.open && !!panel.dataset.town);
+  const scene = captureMusic ? "battle" : Game.musicScene(state, panel.open && !!panel.dataset.town);
   const fallback = { final3: "final", ex3: "ex" }[scene] || scene;
   return state.muted ? null : MOD.music[scene] || MOD.music[fallback] ||
     (state.battle?.phase && MOD.music.boss) || null;
@@ -249,10 +249,15 @@ const image = (src, cls = "") => `<img src="${src}" class="${cls}" alt="" dragga
 const icon = name => image(Sprites.icon(name), `icon ${name}`);
 function pet(id, cls = "", phase = 0, rank = state.friends[id]?.rank || 0) {
   const shape = Game.species(id).shape;
-  const floating = [1, 4, 7, 12, 13, 16].includes(shape) || id === Game.ultimateId || (phase && finalArea());
-  const idle = floating ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
+  const starDragon = phase && id === Game.regions.at(-1).boss;
   const outerGod = phase && id === Game.areas.at(-1).boss;
-  return image(Sprites.monster(id, phase, rank), `pet ${idle} rank-${rank} ${cls}${outerGod ? " outer-god" : ""}`);
+  const floating = [1, 4, 7, 12, 13, 16].includes(shape) || id === Game.ultimateId || starDragon;
+  const idle = floating ? "hovering" : [0, 6, 10, 14].includes(shape) ? "prowling" : "breathing";
+  const classes = `pet ${idle} rank-${rank} ${cls}${outerGod ? " outer-god" : ""}`;
+  if ((starDragon || outerGod) && !Sprites.customMonster(id, phase)) {
+    return `<canvas class="${classes}" aria-hidden="true"></canvas>`;
+  }
+  return image(Sprites.monster(id, phase, rank), classes);
 }
 const land = (area, node) => image(Scenery.island(area, node), "land");
 const wallet = () => `<span class="currency">${icon("coin")}${state.gold}<small>G</small></span>`;
@@ -709,7 +714,7 @@ function party(mode = "leader", selected = null) {
 let dexPage = 0;
 function dex(page) {
   dexPage = page;
-  const entries = Game.monsters.filter(m => m.area === page).map(({ id, name, exclusive, gift }) => {
+  const entries = Game.catalog(state).filter(m => m.area === page).map(({ id, name, exclusive, gift }) => {
     const seen = state.seen.includes(id);
     return `<button class="entry" data-do="species" data-id="${id}">
       <small>${gift ? "★" : String(id).padStart(3, "0")}</small>${state.friends[id] ? icon("check") : ""}
@@ -717,12 +722,12 @@ function dex(page) {
       ${state.caught.includes(id) ? '<span class="captured">捕獲済み</span>' : ""}
     </button>`;
   });
-  sheet(`図鑑　${Object.keys(state.friends).length} / ${catalogSize()}`, `
+  sheet(`図鑑　${Game.catalogCount(state)} / ${catalogSize()}`, `
     <div class="paging">
       <button class="tile compact" aria-label="前の領域" data-do="prev">‹</button>
       ${world()[page].name}
       <button class="tile compact" aria-label="次の領域" data-do="next">›</button>
-    </div><p class="dex-key"><span>${icon("check")} 現在の仲間</span><span><b class="captured">捕獲済み</b> これまでに捕獲</span></p>
+    </div><p class="dex-key"><span>${icon("check")} 現在の仲間</span></p>
     <div class="entries">${entries.join("")}</div>`, { style: "dex" });
 }
 
@@ -779,7 +784,7 @@ function settings() {
 const helpSlides = [
   ["assets/help-map.svg", "地図を右へスクロールし、金の道に沿って地点をタップ。領主を倒すと次の領域が開き、霊薬の上限が増える。左上の羅針盤で現在地に戻れる。"],
   ["assets/help-attack.svg", "技を選び、金色の合図で操作。連続噛みつきは３拍タップ、吸命は長押しして離す。矢印の技はスワイプ。技には再使用待ちがあり、領主戦では異なる技を２つ成功すると星蝕が使える。"],
-  ["assets/help-defense.svg", "金色の合図で、指定方向へのスワイプか防御のタップ。防御は75％軽減、直前のジャスト防御は無傷。防御不可は回避、防御のみはタップ。連撃は１発ずつ対処。"],
+  ["assets/help-defense.svg", "金色の合図で、回避は指定方向へスワイプ、防御は画面をタップ。防御は75％軽減、直前のジャスト防御は無傷。防御不可は回避、防御のみはタップ。連撃は１発ずつ対処。"],
   ["assets/help-journey.svg", "敵のHPを半分以下にして星の石で捕獲。出撃は３体までで、町で親２体を消費して合成できる。同格でも直撃約３回、戦力差２以上では即死も。町と泉で回復し、イオの依頼や謎解きに挑戦。野生戦の撤退は３秒後に65％。"],
   ["assets/help-extra.svg", `技・捕獲・霊薬・交代はそれぞれ再使用待ちがある。領主戦では撤退不可。野生戦は撤退準備中も防御や取消ができる。捕獲の記録は合成後も残り、二つ名は町で${Game.reforgeCost}Gで再抽選できる。最後の領主は３形態の連戦で再使用待ちが続く。クリア後は町の話を頼りに残響の印を探そう。矢印キーで回避、Space・Enterで防御し、長押しの技はキーを離して発動。`],
 ];
@@ -799,11 +804,11 @@ function ending() {
   sheet("灰鐘の王国", `<div class="summary ending">
     ${icon("crown")}<h3>五つの鐘が鳴り、王国に朝が来た。</h3>
     <div>${state.party.map(id => pet(id)).join("")}</div>
-    <p>契りを結んだ魔物　${Object.keys(state.friends).length} / ${catalogSize()}</p>
-    <h3>まだ冒険は終わらない。EXエリアが待っている！</h3>
-    <p>本編の先には「EX・瞼の裏海」。新たな魔物と、千貌の外神があなたを待っている。</p>
-    <p>${Game.extraOpen(state) ? "王城の東、海へ続く道が開いている。右の道からEXエリアへ！" :
-      "EXへの道を開くには、残響の印を3つ集めよう。まずは名残の町の記録官に話を聞き、夢売りの町の月の泉へ。町の人の話をたどれば、次の印が見つかる。"}</p>
+    <p>契りを結んだ魔物　${Game.catalog(state).filter(m => state.friends[m.id]).length} / ${catalogSize()}</p>
+    <h3>まだ冒険は終わらない。</h3>
+    <p>本編の先には、まだ見ぬ領域と新たな出会いが待っている。</p>
+    <p>${Game.extraOpen(state) ? "王城の東、海へ続く道が開いている。右の道へ進もう！" :
+      "新たな道を開くには、残響の印を3つ集めよう。名残の町の記録官が何か知っているようだ。"}</p>
     <button class="tile wide accent" data-do="close">旅を続ける</button>
   </div>`);
 }
@@ -820,7 +825,7 @@ function echoMessage(before, id) {
     "残響が途切れ、印が消えた。もう一度、最初から。（0 / 3）",
     "一つ目の印が灯った！（1 / 3） 水鏡が白い霜に覆われた。",
     "二つ目の印が灯った！（2 / 3） 碑の下で三つの火が揺れた。",
-    "三つの印が灯った！（3 / 3） 無明の王城の右に「EX・瞼の裏海」への道が現れた！",
+    `三つの印が灯った！（3 / 3） 無明の王城の右に「${world().at(-1).name}」への道が現れた！`,
   ][state.echo];
 }
 
@@ -1017,6 +1022,7 @@ async function battleResult(result) {
 }
 
 function render() {
+  captureMusic = false;
   notice.hidden = true;
   save();
   if (state.battle) {

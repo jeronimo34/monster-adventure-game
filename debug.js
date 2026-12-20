@@ -18,7 +18,7 @@
       `<option value="${value}" ${value === selected ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
 
   function mapTools() {
-    const species = Game.monsters.filter(m => !m.gift && m.id !== Game.ultimateId);
+    const species = Game.monsters.filter(m => !m.gift);
     return `
       ${list("area", "領域", Game.areas.map((r, i) => [i, r.name]), here().area)}
       <div class="grid">
@@ -28,11 +28,11 @@
       ${list("phase", "領主戦", [], 1)}
       <button class="tile wide" value="boss">選んだ形態から戦う</button>
       <h3>仲間の追加・入替</h3>
-      ${list("species", "魔物", species.map(m => [m.id, `${m.id} ${m.name}（基礎戦力 ${m.power}）`]), Game.lead(state).id)}
+      ${list("species", "魔物", species.map(m => [m.id, `${m.id} ${m.name}（${m.exclusive ? "合成限定・" : ""}基礎戦力 ${m.power}）`]), Game.lead(state).id)}
       ${list("rank", "等級", Object.entries(Game.ranks), "0")}
       ${list("prefix", "二つ名", Game.prefixes.map((p, i) => [i, p.name]), 0)}
       <button class="tile wide" value="add">先頭に追加・同種は上書き</button>
-      <p class="note">戦力は基礎値。等級で上昇します。合成限定種の等級は通常。</p>
+      <p class="note">合成限定種は通常種で追加します。素材の消費や領域・依頼の進行はありません。</p>
       <button class="tile wide" value="allMonsters">モンスター全開放</button>
       <p class="note">全種を仲間に加え、図鑑・合成履歴を開放します。EX領域とイオの依頼も完了状態になります。既存の仲間と編成は維持します。</p>`;
   }
@@ -54,6 +54,9 @@
       <header><h2>DEBUG・専用セーブ</h2><button class="plain close" aria-label="閉じる">×</button></header>
       <form class="contents">
         <p class="danger" role="alert"></p>
+        <button class="tile wide${state.debugInvincible ? " accent" : ""}" value="invincible" aria-pressed="${!!state.debugInvincible}">
+          無敵モード：${state.debugInvincible ? "オン" : "オフ"}
+        </button>
         ${state.battle ? battleTools(state.battle) : mapTools()}
         <h3>所持品</h3>
         ${number("gold", "所持金", state.gold)}
@@ -71,6 +74,12 @@
           `<option value="${i + 1}">第${i + 1}形態　戦力${power}　HP${hp}</option>`).join("");
       };
       area.onchange();
+      const { species, rank } = form.elements;
+      species.onchange = () => {
+        rank.disabled = !!Game.species(Number(species.value)).exclusive;
+        if (rank.disabled) rank.value = "0";
+      };
+      species.onchange();
     }
     form.onsubmit = e => {
       e.preventDefault();
@@ -110,6 +119,9 @@
     const area = value("area");
     const b = s.battle;
     switch (cmd) {
+      case "invincible":
+        s.debugInvincible = !s.debugInvincible;
+        break;
       case "items":
         for (const key of ["gold", "stone", "potion"]) s[key] = value(key);
         break;
@@ -147,7 +159,8 @@
         break;
       case "add": {
         const id = value("species"), species = Game.species(id);
-        if (!Game.world(s)[species.area]) return "先にEXの町を開通してください。";
+        if (!species || species.gift) return "追加する魔物を選んでください。";
+        if (!species.exclusive && !Game.world(s)[species.area]) return `先に${Game.areas[species.area].name}の町を開通してください。`;
         const unit = { id, rank: species.exclusive ? 0 : value("rank"), prefix: value("prefix") };
         unit.hp = Game.maxHp(unit);
         s.friends[id] = unit;

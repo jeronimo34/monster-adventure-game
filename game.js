@@ -132,7 +132,7 @@ const Game = (() => {
   ];
 
   const extra = {
-    name: "EX・瞼の裏海",
+    name: "瞼の裏海",
     places: ["漂着の港", "塩の森", "満ちる丘", "忘れ潮の泉", "白鯨の背", "波間の塔", "天球の産室",
       "沈んだ礼拝所", "潮の祠", "渦の碑", "空白の海溝", "鰓の橋", "硝子の礁", "淵の星座"],
     inscription: "月は中央に眠る。火と星、鐘と翼はそれぞれこの順で隣り合う。星が鐘より先に現れた。",
@@ -195,6 +195,8 @@ const Game = (() => {
   hybrids.forEach(addHybrid);
   // 本編図鑑の番号（合成限定 101〜105 を含む）は変えない。
   addRegion(extra, regions.length);
+  extra.encounters[5] = extra.encounters[5].map(entry => entry.id === extra.boss ? { ...entry, id: 116 } : entry);
+  extra.encounters[12] = extra.encounters[12].map(entry => entry.id === extra.boss ? { ...entry, id: 125 } : entry);
   addHybrid({ name: "星潮の鯨王", shape: 18, arts: ["frost", "prayer"], pair: [106, 111], child: 118, mate: 124 }, regions.length);
   const sinkingBirdId = 118, tideWhaleId = 126;
   monsters[tideWhaleId - 1].power = 21;
@@ -220,7 +222,7 @@ const Game = (() => {
     { name: "堅牢な", rarity: "bronze", weight: 17, hp: 0, attack: 0, defense: 22 },
     { name: "屈強な", rarity: "silver", weight: 16, hp: 20, attack: 0, defense: 0 },
     { name: "鋭利な", rarity: "gold", weight: 10, hp: 0, attack: 15, defense: 0 },
-    { name: "伝説の", rarity: "rainbow", weight: 2, hp: 15, attack: 20, defense: 15 },
+    { name: "神威の", rarity: "rainbow", weight: 2, hp: 15, attack: 20, defense: 15 },
   ];
   const prefixPool = prefixes.map(({ weight }, id) => ({ id, weight }));
   const reforgeCost = 80;
@@ -267,6 +269,10 @@ const Game = (() => {
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
   const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift;
+  const catalog = state => monsters.filter(m => world(state)[m.area] && m.id !== extra.boss);
+  const catalogCount = state => catalog(state).filter(m =>
+    state.caught.includes(m.id) || state.fused.includes(m.id) || !!state.friends[m.id] ||
+    (m.gift && state.giftReceived)).length;
   function uncaughtAt(state, id) {
     const point = points[id];
     if (!point || !reachable(state, id)) return [];
@@ -390,6 +396,7 @@ const Game = (() => {
       count(u.prefix) && prefix(u) && count(u.hp);
     if (!s || ![s.point, s.gold, s.stone, s.potion].every(count) ||
         !Array.isArray(s.visited) || s.visited[0] !== 0 || !s.visited.includes(s.point)) return false;
+    if (Object.hasOwn(s, "debugInvincible") && (!debug || typeof s.debugInvincible !== "boolean")) return false;
     if (!count(s.echo) || s.echo > echoes.length || (s.echo && !s.visited.includes(finalCastle)) ||
         !echoes.slice(0, s.echo).every(id => s.visited.includes(id))) return false;
     const reached = new Set();
@@ -402,7 +409,9 @@ const Game = (() => {
         !s.journey.every((c, i) => c && count(c.wins) && count(c.caught) && c.caught <= c.wins &&
           ["new", "active", "done"].includes(c.quest) &&
           (c.quest !== "done" || c[regions[i].quest.stat] >= regions[i].quest.count))) return false;
-    if (!Array.isArray(s.seen) || !s.seen.every(id => count(id) && species(id) && world(s)[species(id).area]) ||
+    // デバッグの個別追加では、合成限定種のために領域や依頼を進めない。
+    if (!Array.isArray(s.seen) || !s.seen.every(id => count(id) && species(id) &&
+        (world(s)[species(id).area] || (debug && species(id).exclusive))) ||
         !Array.isArray(s.caught) || new Set(s.caught).size !== s.caught.length || !s.caught.every(id => s.seen.includes(id) && wildSpecies(id)) ||
         !Array.isArray(s.fused) || !s.fused.every(id => s.seen.includes(id) && recipes.some(r => r.child === id)) ||
         !s.friends || Array.isArray(s.friends) || !Object.entries(s.friends).every(([key, u]) =>
@@ -411,8 +420,8 @@ const Game = (() => {
         !s.party.every(id => s.friends[id]?.id === id) || !lead(s)?.hp) return false;
     const ultimate = s.fused.includes(ultimateId);
     if (s.giftReceived !== s.seen.includes(giftId) || (s.giftReceived && !allQuestsDone(s)) ||
-        (!debug && !!s.friends[giftId] !== (s.giftReceived && !ultimate)) ||
-        (debug && !ultimate && !!s.friends[giftId] !== s.giftReceived) || (ultimate && !s.giftReceived) ||
+        (!ultimate && !!s.friends[giftId] !== s.giftReceived) ||
+        (ultimate && !debug && (!s.giftReceived || s.friends[giftId])) ||
         ultimate !== s.seen.includes(ultimateId) || ultimate !== !!s.friends[ultimateId]) return false;
     const b = s.battle;
     if (s.candidate !== null && (b || !validUnit(s.candidate) || !s.friends[s.candidate.id] ||
@@ -442,7 +451,8 @@ const Game = (() => {
         b.phase > 0 && b.phase <= areas[area].phases.length && b.total === areas[area].phases[b.phase - 1].hp;
     }
     const table = areas[area].encounters[node];
-    return b.phase === 0 && !!table && table.some(entry => entry.id === b.foe.id) && b.total === maxHp(b.foe);
+    return b.phase === 0 && !!table && (table.some(entry => entry.id === b.foe.id) ||
+      (area === regions.length && [5, 12].includes(node) && b.foe.id === extra.boss)) && b.total === maxHp(b.foe);
   }
 
   function adjacent(id, test) {
@@ -518,12 +528,12 @@ const Game = (() => {
     const id = encounter(areas[area].encounters[node], roll);
     const hunt = huntingGrounds.includes(node);
     const rare = rankRoll >= (hunt ? 0.8 : 0.97);
-    const legendary = rankRoll >= (hunt ? 0.98 : 0.998);
+    const legendary = rankRoll >= (hunt ? 0.95 : 0.998);
     return friend(id, legendary ? 2 : rare ? 1 : 0, encounter(prefixPool, prefixRoll));
   }
 
   // 予兆と判定は同じ攻撃表を見る。再開時も形態と着弾済みの回数で次の一撃が決まる。
-  const slash = { mode: "either" }, sweep = { mode: "dodge" }, tracking = { mode: "guard" };
+  const slash = { mode: "dodge" }, sweep = { mode: "dodge" }, tracking = { mode: "guard" };
   const heavySlash = { ...slash, heavy: true };
   const rising = { ...sweep, up: true };
   const combo = (...attacks) => attacks.map((attack, i) => ({ ...attack, step: i + 1, hits: attacks.length }));
@@ -858,7 +868,7 @@ const Game = (() => {
     return { ...hit, event: "beat", text: `${grades[grade]}　${art.name}${amount}` };
   }
 
-  function react(state, input, touchDefense = null) {
+  function react(state, input) {
     const b = state.battle;
     if (!b) return blocked("戦闘中ではない。");
     const a = b.action;
@@ -874,11 +884,6 @@ const Game = (() => {
       return beat(state, !correct || error > timing.late ? 0 : error <= timing.perfect ? 3 : error <= timing.good ? 2 : 1);
     }
     const left = remaining(b);
-    if (touchDefense && touchDefense.swing === b.swings && touchDefense.defense === b.defense &&
-        ["guard", "parry"].includes(b.defense) && incoming(b).mode === "either" &&
-        ["left", "right", "up"].includes(input) && left > 0) {
-      b.defense = null;
-    }
     if (!canDefend(b) || !["left", "right", "up", "guard"].includes(input)) return blocked("今は防御できない。");
     const mode = incoming(b).mode;
     let error;
@@ -903,9 +908,10 @@ const Game = (() => {
     const avoided = frozen || b.defense === "dodge" || b.defense === "parry";
     const factor = (charged(b) ? 1.7 : 1) * (b.shield === "ward" ? 0.5 : 1) * (b.defense === "guard" ? 0.25 : 1);
     const direct = diff >= 2 ? maxHp(hero) : baseHp(hero) * fraction * damageScale(b.foe, hero);
-    const damage = avoided ? 0 : Math.min(hero.hp, Math.ceil(direct * factor));
+    const damage = avoided || state.debugInvincible ? 0 : Math.min(hero.hp, Math.ceil(direct * factor));
     hero.hp -= damage;
-    let text = avoided ? (frozen ? "霜縛で攻撃を封じた。" : "攻撃をしのいだ！") : `被ダメージ ${damage}`;
+    let text = avoided ? (frozen ? "霜縛で攻撃を封じた。" : "攻撃をしのいだ！") :
+      state.debugInvincible ? "無敵！" : `被ダメージ ${damage}`;
     if (b.burn) {
       const burn = Math.min(b.foe.hp - 1, b.burnDamage);
       b.foe.hp -= burn;
@@ -966,7 +972,7 @@ const Game = (() => {
 
   return {
     regions, areas, world, extraOpen, finalCastle, echoes, points, paths, here, musicScene, progress, reachable, visit, seals, runes, solvedSudoku, unseal, encounter,
-    monsters, species, ranks, strength, maxHp, ratio, lead, setLead, swapParty, addParty, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
+    monsters, species, catalog, catalogCount, ranks, strength, maxHp, ratio, lead, setLead, swapParty, addParty, recipes, fuse, choose, prefixes, prefix, nameOf, reforge, reforgeCost,
     newGame, upgradeSave, canResume, achievements, items, buy, potionLimit, rest, quest, allQuestsDone, claimGift, giftId, ultimateId, heal, escapeDelay, escapeRate,
     arts, artsOf, timing, grades, interval, remaining, incoming, windingUp, guardWindow, canDefend, direction, cooldown, gap, unavailable,
     act, react, advance, catchRate, charged, uncaughtAt,

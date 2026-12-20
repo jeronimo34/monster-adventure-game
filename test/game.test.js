@@ -37,13 +37,18 @@ test("出撃枠と控えの任意の仲間を入れ替え、倒れた仲間は�
   assert.ok(game.canResume(short));
 });
 
-test("デバッグ全開放は全種を所持し既存編成を維持して専用セーブで再開できる", () => {
+function debugTools(state) {
   const source = fs.readFileSync(path.join(__dirname, "..", "debug.js"), "utf8")
-    .replace("})();", "globalThis.change = change; })();");
+    .replace("})();", "Object.assign(globalThis, { change, mapTools }); })();");
   const element = () => ({ style: {}, setAttribute() {}, append() {} });
-  const context = { Game: game, document: { createElement: element, body: element() } };
+  const context = { Game: game, state, here: () => game.here(state), document: { createElement: element, body: element() } };
   vm.runInNewContext(source, context);
+  return context;
+}
+
+test("デバッグ全開放は全種を所持し既存編成を維持して専用セーブで再開できる", () => {
   const s = game.newGame();
+  const context = debugTools(s);
   s.friends[1].hp = 12;
   for (let i = 0; i < 2; i++) {
     assert.equal(context.change(s, "allMonsters", () => 0), undefined);
@@ -57,6 +62,56 @@ test("デバッグ全開放は全種を所持し既存編成を維持して専�
     assert.equal(game.canResume(s), false);
   }
   assert.equal(game.fuse(s, game.ultimateId), false);
+});
+
+test("デバッグで全ての合成限定種を個別追加でき、素材・依頼・領域を変更しない", () => {
+  const s = game.newGame();
+  const { change, mapTools } = debugTools(s);
+  const options = mapTools();
+  for (const { id, name } of game.monsters.filter(m => m.exclusive)) {
+    assert.ok(options.includes(`${id} ${name}（合成限定`));
+    const input = { species: id, rank: 2, prefix: 4 };
+    assert.equal(change(s, "add", key => input[key]), undefined);
+    const unit = game.lead(s);
+    assert.equal(unit.id, id);
+    assert.equal(unit.rank, 0);
+    assert.equal(unit.prefix, input.prefix);
+    assert.equal(unit.hp, game.maxHp(unit));
+    assert.ok(s.fused.includes(id) && !s.caught.includes(id));
+    assert.ok(game.canResume(JSON.parse(JSON.stringify(s)), true));
+  }
+  assert.ok(s.friends[1] && s.friends[126]);
+  assert.deepEqual(s.visited, [0]);
+  assert.deepEqual(s.journey, game.newGame().journey);
+  assert.equal(s.giftReceived, false);
+  assert.equal(game.canResume(s), false);
+  change(s, "travel", () => game.regions.length);
+  assert.ok(game.canResume(s, true));
+  assert.equal(game.canResume(s), false);
+});
+
+test("無敵モードは専用セーブで継続し、攻撃と燃焼は進み、解除後は再び被弾する", () => {
+  const s = game.newGame();
+  const { change } = debugTools(s);
+  assert.equal(change(s, "invincible", () => 0), undefined);
+  assert.equal(change(s, "boss", key => key === "area" ? 5 : 2), undefined);
+  s.battle.foe.hp = 1;
+  assert.equal(play(s, "attack").event, "phase");
+  const saved = JSON.parse(JSON.stringify(s));
+  assert.ok(game.canResume(saved, true));
+  assert.equal(game.canResume(saved), false);
+  assert.equal(game.canResume({ ...saved, debugInvincible: "on" }, true), false);
+  const b = saved.battle;
+  b.burn = 2;
+  b.burnDamage = 1;
+  game.lead(saved).hp = 1;
+  const events = game.advance(saved, game.remaining(b) + 1000);
+  assert.deepEqual(events.map(e => e.damage), [0, 0]);
+  assert.equal(b.swings, 2);
+  assert.equal(b.foe.hp, b.total - 2);
+  assert.equal(game.lead(saved).hp, 1);
+  assert.equal(change(saved, "invincible", () => 0), undefined);
+  assert.equal(game.advance(saved, game.remaining(b))[0].event, "lost");
 });
 
 test("控えの戦力順は等級を含み、出撃順と選択中の仲間を維持する", () => {
@@ -82,6 +137,26 @@ test("控えの戦力順は等級を含み、出撃順と選択中の仲間を�
   assert.deepEqual(ids(), [1, 2, 21, 3]);
   assert.match(html, /選択中/);
   assert.deepEqual(state.party, [1]);
+});
+
+test("クリア後の案内は隠し領域と領主の名前を明かさない", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const code = source.slice(source.indexOf("function ending()"), source.indexOf("function echoMessage("));
+  const state = game.newGame();
+  let html = "";
+  const context = { state, Game: game, icon: () => "", pet: () => "", catalogSize: () => 106,
+    sheet: (_, content) => { html = content; } };
+  vm.createContext(context);
+  vm.runInContext(code, context);
+  for (const opened of [false, true]) {
+    if (opened) {
+      state.visited.push(game.finalCastle, ...game.echoes);
+      state.echo = game.echoes.length;
+    }
+    vm.runInContext("ending()", context);
+    assert.ok(!html.includes(game.areas.at(-1).name));
+    assert.ok(!html.includes(game.species(game.areas.at(-1).boss).name));
+  }
 });
 
 function play(s, move, offset = 0) {
@@ -229,7 +304,55 @@ test("場面に応じて通常戦・領主・最終領主・EX領主のBGMを選
   }
 });
 
-test("本編とEXの野生120種を設定確率で抽選し、合成限定種と贈り物はどの狩場にも出ない", () => {
+test("捕獲演出と結果表示中は戦闘曲を保ち、画面復帰後は地図曲に戻す", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const code = source.slice(source.indexOf("let track, captureMusic"), source.indexOf("function syncMusic()"));
+  const state = game.newGame();
+  const context = { state, Game: game, panel: { open: false, dataset: {} },
+    MOD: { music: { battle: "battle", map: "map", town: "town" } } };
+  vm.createContext(context);
+  vm.runInContext(code, context);
+  assert.equal(vm.runInContext("musicSource()", context), "map");
+  vm.runInContext("captureMusic = true", context);
+  assert.equal(vm.runInContext("musicSource()", context), "battle");
+  state.muted = true;
+  assert.equal(vm.runInContext("musicSource()", context), null);
+  state.muted = false;
+  vm.runInContext("captureMusic = false", context);
+  assert.equal(vm.runInContext("musicSource()", context), "map");
+});
+
+test("捕獲成功音は成功演出の開始に合わせ、アニメーション省略・中断時も一度だけ鳴る", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "battle.js"), "utf8");
+  const code = source.slice(source.indexOf("  function captureEffect("), source.indexOf("  function animate("));
+  for (const mode of ["normal", "cancelled", "reduced"]) {
+    let start, finish, cancel;
+    const sounds = [];
+    const finished = new Promise((resolve, reject) => { finish = resolve; cancel = reject; });
+    const fx = {
+      setAttribute() {},
+      querySelector: () => ({ addEventListener: (_, listener) => { start = listener; } }),
+      getAnimations: () => mode === "reduced" ? [] : [{ finished }],
+    };
+    const context = {
+      document: { createElement: () => fx }, field: { append() {} }, foe: { classList: { add() {} } },
+      icon: () => "", playSound: name => sounds.push(name),
+    };
+    vm.createContext(context);
+    vm.runInContext(code, context);
+    const result = vm.runInContext("captureEffect(true)", context);
+    assert.deepEqual(sounds, []);
+    if (mode === "normal") {
+      start();
+      assert.deepEqual(sounds, ["caught"]);
+      finish();
+    } else if (mode === "cancelled") cancel(new Error("animation cancelled"));
+    await result;
+    assert.deepEqual(sounds, ["caught"]);
+  }
+});
+
+test("本編とEXの野生119種を設定確率で抽選し、EX領主と合成限定種・贈り物は出ない", () => {
   const found = new Set();
   for (const region of game.areas) {
     for (const table of Object.values(region.encounters)) {
@@ -242,14 +365,24 @@ test("本編とEXの野生120種を設定確率で抽選し、合成限定種と
       assert.deepEqual([...counts], table.map(({ id, weight }) => [id, weight]));
     }
   }
-  assert.equal(found.size, 120);
-  const possible = new Set([...found, game.giftId]);
+  assert.equal(found.size, 119);
+  const possible = new Set([...found, game.giftId, game.areas.at(-1).boss]);
   for (const { parents, child } of game.recipes) {
     assert.ok(parents.every(id => possible.has(id)));
     possible.add(child);
   }
   assert.equal(possible.size, game.monsters.length);
-  for (const { id, exclusive, gift } of game.monsters) assert.equal(found.has(id), !exclusive && !gift);
+  for (const { id, exclusive, gift } of game.monsters) {
+    assert.equal(found.has(id), !exclusive && !gift && id !== game.areas.at(-1).boss);
+  }
+  const old = startBoss(5);
+  old.battle = null;
+  assert.ok(game.visit(old, game.areas[5].start + 5, 0, 0, 0));
+  old.battle.foe.id = game.areas[5].boss;
+  old.battle.foe.hp = old.battle.total = game.maxHp(old.battle.foe);
+  old.friends[old.battle.foe.id] = { ...old.battle.foe };
+  old.caught.push(old.battle.foe.id);
+  assert.ok(game.canResume(JSON.parse(JSON.stringify(old))));
 });
 
 test("未開通の道、撤退、放置での全滅では先へ進めない。同戦力は直撃３回で倒れる", () => {
@@ -271,7 +404,7 @@ test("未開通の道、撤退、放置での全滅では先へ進めない。�
   assert.equal(game.reachable(s, 3), false);
 });
 
-test("撤退は取消可能で、３秒後の成否を再開後も判定する。準備中も防御できる", () => {
+test("撤退は取消可能で、３秒後の成否を再開後も判定する。準備中も回避できる", () => {
   const s = game.newGame();
   game.visit(s, 2, 0, 0, 0);
   game.act(s, "flee");
@@ -281,7 +414,7 @@ test("撤退は取消可能で、３秒後の成否を再開後も判定する�
   assert.equal(game.act(s, "flee").event, "escape");
   assert.equal(game.act(s, "attack").event, "blocked");
   game.advance(s, 2500);
-  assert.equal(game.act(s, "guard").defense, "parry");
+  assert.equal(game.react(s, game.direction(s.battle)).defense, "dodge");
   const restored = JSON.parse(JSON.stringify(s));
   assert.ok(game.canResume(restored));
   assert.equal(game.advance(restored, 499, 0)[0].damage, 0);
@@ -462,8 +595,8 @@ test("旧版の領主戦は残りHPの割合を保ち、再開後に再び補正
 test("方向と時刻で回避、軽減、ジャスト防御が変わる。早押しの連打は無効", () => {
   const s = game.newGame();
   game.visit(s, 2, 0, 0, 0);
-  function damage(input, before) {
-    const copy = structuredClone(s);
+  function damage(input, before, original = s) {
+    const copy = structuredClone(original);
     game.advance(copy, game.remaining(copy.battle) - before);
     game.react(copy, input);
     assert.equal(game.react(copy, "guard").event, "blocked");
@@ -473,8 +606,11 @@ test("方向と時刻で回避、軽減、ジャスト防御が変わる。早�
   const failed = damage("guard", 720);
   assert.equal(damage(side, 320), 0);
   assert.equal(damage(side === "left" ? "right" : "left", 100), failed);
-  assert.ok(damage("guard", 300) > 0 && damage("guard", 300) < failed);
-  assert.equal(damage("guard", 80), 0);
+  const tracking = startBoss(3);
+  const unguarded = structuredClone(tracking);
+  const full = game.advance(unguarded, game.remaining(unguarded.battle))[0].damage;
+  assert.ok(damage("guard", 300, tracking) > 0 && damage("guard", 300, tracking) < full);
+  assert.equal(damage("guard", 80, tracking), 0);
   game.advance(s, 3500);
   assert.equal(game.act(s, "fang").event, "blocked");
   assert.equal(game.act(s, "attack").event, "start");
@@ -532,31 +668,15 @@ test("同じ残りHPの割合なら、戦力が高いほど捕獲しづらい。
   }
 });
 
-test("同じタッチの防御だけ着弾前に回避へ切り替えられる", () => {
-  const s = game.newGame();
-  game.visit(s, 2, 0, 0, 0);
-  game.advance(s, game.remaining(s.battle) - 300);
-  const result = game.react(s, "guard");
-  assert.equal(result.defense, "guard");
-  const token = { swing: s.battle.swings, defense: result.defense };
-  assert.equal(game.react(s, game.direction(s.battle)).event, "blocked");
-  assert.equal(game.react(s, game.direction(s.battle), { ...token, swing: token.swing + 1 }).event, "blocked");
-  assert.equal(game.react(s, game.direction(s.battle), token).defense, "dodge");
-  assert.equal(game.advance(s, 300)[0].damage, 0);
-  assert.equal(game.react(s, game.direction(s.battle), token).event, "blocked");
-  assert.equal(s.battle.defense, null);
-});
-
-test("ジャスト防御も同じ指で回避に切り替え、早押しの判定はやり直せない", () => {
+test("回避攻撃は防御できず、早押しはやり直せない", () => {
   for (const remaining of [100, 600]) {
     const s = game.newGame();
     game.visit(s, 2, 0, 0, 0);
     game.advance(s, game.remaining(s.battle) - remaining);
-    const guard = game.react(s, "guard");
-    const token = { swing: s.battle.swings, defense: s.battle.defense };
-    const result = game.react(s, game.direction(s.battle), token);
-    assert.equal(guard.defense, remaining === 100 ? "parry" : undefined);
+    assert.equal(game.incoming(s.battle).mode, "dodge");
+    const result = game.react(s, game.direction(s.battle));
     assert.equal(result.defense, remaining === 100 ? "dodge" : undefined);
+    assert.equal(game.react(s, "guard").event, "blocked");
     assert.equal(s.battle.defense, remaining === 100 ? "dodge" : "miss");
   }
 });
@@ -587,6 +707,52 @@ test("未捕獲の案内は狩場の出現表と捕獲履歴を使い、未開�
   assert.equal(s.friends[entry.id], undefined);
   assert.ok(!game.uncaughtAt(s, 1).some(e => e.id === entry.id));
   assert.equal(game.uncaughtAt(s, 1).length, 3);
+});
+
+test("図鑑の進捗は捕獲・合成・贈り物の履歴を数え、領主と未開放領域は含めない", () => {
+  const s = game.newGame();
+  recruit(s, 1, .45);
+  recruit(s, 2);
+  assert.equal(game.catalogCount(s), 3);
+  assert.ok(game.visit(s, 0));
+  assert.ok(game.fuse(s, 12, 0));
+  assert.equal(game.catalogCount(s), 4);
+  assert.ok(!s.friends[1] && !s.friends[6]);
+  const restored = JSON.parse(JSON.stringify(s));
+  game.upgradeSave(restored);
+  assert.equal(game.catalogCount(restored), 4);
+
+  const complete = startBoss(5);
+  complete.caught = game.monsters.filter(m => !m.exclusive && !m.gift && m.id !== game.areas[5].boss).map(m => m.id);
+  complete.fused = [...new Set(game.recipes.map(r => r.child))];
+  complete.giftReceived = true;
+  assert.equal(game.catalogCount(complete), game.monsters.length - 1);
+  complete.visited.push(game.areas[5].start + 6);
+  complete.caught.push(game.areas[5].boss);
+  complete.friends[game.areas[5].boss] = { id: game.areas[5].boss };
+  assert.equal(game.catalogCount(complete), game.monsters.length - 1);
+  assert.equal(game.catalog(complete).length, game.monsters.length - 1);
+  complete.echo = 0;
+  assert.equal(game.catalogCount(complete), game.monsters.filter(m => m.area < 5).length);
+});
+
+test("図鑑は以前捕獲した領主も表示せず、前後の番号と総数を保つ", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const code = source.slice(source.indexOf("let dexPage ="), source.indexOf("function details("));
+  const state = startBoss(5);
+  const boss = game.areas[5].boss;
+  state.friends[boss] = { id: boss, rank: 0 };
+  state.caught.push(boss);
+  let title = "", html = "";
+  const context = { state, Game: game, world: () => game.world(state),
+    catalogSize: () => game.catalog(state).length, icon: () => "", pet: () => "",
+    sheet: (heading, content) => { title = heading; html = content; } };
+  vm.createContext(context);
+  vm.runInContext(code + "\ndex(5);", context);
+  assert.match(title, /\/ 127$/);
+  assert.match(html, /data-id="121"/);
+  assert.doesNotMatch(html, /data-id="122"/);
+  assert.match(html, /data-id="123"/);
 });
 
 test("野生戦の討伐・捕獲と領主撃破の金額は従来の1.5倍", () => {
@@ -673,6 +839,7 @@ test("ディレイなしで予兆は常に着弾1450ms前、大技と連撃は�
     for (let swing = 1; swing <= 24; swing++) {
       b.swings = swing;
       const attack = game.incoming(b);
+      assert.ok(["dodge", "guard"].includes(attack.mode));
       assert.equal(attack.delay, undefined);
       assert.equal(game.interval(b), attack.step > 1 ?
         1450 - area * 100 - Math.max(0, phase - 1) * 60 : phase ? 4500 - phase * 200 : 4800);
@@ -765,7 +932,7 @@ test("再捕獲した個体を保存・比較でき、等級や二つ名を問�
   assert.deepEqual(s.friends[2], normal);
   assert.ok(game.choose(restored, "new"));
   assert.equal(restored.friends[2].rank, 1);
-  assert.equal(game.nameOf(restored.friends[2]), "伝説の墓守の影");
+  assert.equal(game.nameOf(restored.friends[2]), "神威の墓守の影");
   assert.equal(game.choose(restored, "old"), false);
   assert.ok(game.canResume(restored));
   assert.deepEqual(game.lead(s), initial);
@@ -790,7 +957,7 @@ test("二つ名は最大HP・与ダメージ・被ダメージに反映され、
   assert.ok(game.maxHp(unit) > game.maxHp(game.lead(poor)));
   s.gold = 79;
   assert.equal(game.reforge(s, 6, 0), false);
-  assert.equal(game.prefix(unit).name, "伝説の");
+  assert.equal(game.prefix(unit).name, "神威の");
   function fight(state) {
     game.visit(state, 1, 0, 0, 0);
     const attack = play(state, "attack").damage;
@@ -840,7 +1007,7 @@ test("野生の子を捕獲しても合成先は未発見。合成後の比較�
   assert.equal(game.reforge(s, 12), false);
   assert.ok(game.canResume(s));
   assert.ok(game.choose(s, "new"));
-  assert.equal(game.prefix(game.lead(s)).name, "伝説の");
+  assert.equal(game.prefix(game.lead(s)).name, "神威の");
   assert.ok(game.canResume(s));
 });
 
@@ -919,8 +1086,8 @@ test("２つの封印の先だけ狩場の抽選になる。希少種・伝説�
     return counts;
   }
   assert.deepEqual(distribution(1), [970, 28, 2]);
-  assert.deepEqual(distribution(10), [800, 180, 20]);
-  assert.deepEqual(distribution(13), [800, 180, 20]);
+  assert.deepEqual(distribution(10), [800, 150, 50]);
+  assert.deepEqual(distribution(13), [800, 150, 50]);
 });
 
 test("呪印は次の技だけを強化し、霜縛は正しいスワイプで次の攻撃を止める", () => {

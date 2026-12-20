@@ -28,12 +28,13 @@ function battleScreen() {
   const root = screenRoot.querySelector(".battle");
   const find = selector => root.querySelector(selector);
   const ally = find(".ally"), foe = find(".foe");
+  const canvas = foe.querySelector("canvas.fighter");
+  const paintBoss = canvas && Sprites.bossMotion(canvas, b.foe.id, b.phase);
   const field = find(".field"), threat = find(".threat"), omen = find(".omen"), escape = find(".escape");
   const message = find(".feedback"), commands = find(".commands"), pad = find(".timing"), traces = find(".traces");
   const combat = find(".combat"), inputPad = find(".input-pad");
   const controller = new AbortController();
   const { signal } = controller;
-  const reduced = reducedMotion.matches;
   const directions = { left: "←", right: "→", up: "↑" };
   const sides = { left: "左", right: "右", up: "上" };
   const dodgeOffsets = { left: "-98% -13%", right: "-2% -13%", up: "-50% -46%" };
@@ -59,7 +60,6 @@ function battleScreen() {
     const rate = Game.catchRate(b);
     const leaving = b.escapeAt !== null;
     commands.innerHTML = skill("attack") + Game.artsOf(activeId).map(skill).join("") +
-      command("guard", "shield", "防御", "金の輪で") +
       (boss ? skill("burst") :
         command("catch", "stone", "捕獲", !state.stone ? "石がない" : rate ? `${rate}% · ×${state.stone}` : "HP 半分以下", rate && state.stone)) +
       command("potion", "potion", "霊薬", `${state.potion} / ${Game.potionLimit(state)}`) +
@@ -109,7 +109,8 @@ function battleScreen() {
       ally.insertAdjacentHTML("beforeend", pet(hero.id, "fighter"));
     }
     const effects = [
-      Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！ ${boss ? "交代推奨" : "捕獲か交代"}</span>` : "",
+      state.debugInvincible ? "<span>味方は無敵</span>" :
+        Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！ ${boss ? "交代推奨" : "捕獲か交代"}</span>` : "",
       b.marked ? "<span>呪印 ×2</span>" : "", b.burn ? `<span>燃焼 ${b.burn}</span>` : "",
       b.shield ? `<span>${Game.arts[b.shield].name}</span>` : "",
     ];
@@ -125,6 +126,11 @@ function battleScreen() {
     if (soon && panel.open) closePanel();
     const imminent = Game.canDefend(b);
     const windup = soon && b.shield !== "frost" && !b.defense;
+    if (paintBoss) {
+      const still = reducedMotion.matches;
+      const charge = !still && soon && b.shield !== "frost" ? 1 - left / warning : 0;
+      paintBoss(still ? 0 : b.time, charge);
+    }
     foe.classList.toggle("windup", windup);
     omen.hidden = !windup;
     root.classList.toggle("strike", imminent && now);
@@ -142,12 +148,11 @@ function battleScreen() {
         const group = attack.hits ? `${attack.hits}連撃 ${attack.step}/${attack.hits}　` : "";
         const when = now ? "今！" : "金色で！";
         const guard = attack.mode === "guard";
-        const dodge = attack.mode === "dodge";
-        const response = guard ? "追尾・防御のみ" : `${sides[side]}へスワイプ${dodge ? "・防御不可" : " / 防御"}`;
+        const response = guard ? "追尾・防御のみ" : `${sides[side]}へスワイプ・防御不可`;
         threat.innerHTML = `<strong>${group}${Game.charged(b) ? "大技 " : ""}${when}</strong>
           <span class="cue">${guard ? icon("shield") : guide(side)}${response}</span>`;
         showPad(guard ? "shield" : "wing", group + when,
-          guard ? "タップで防御" : `${directions[side]} ${sides[side]}へスワイプ${dodge ? "" : " / 防御"}`);
+          guard ? "タップで防御" : `${directions[side]} ${sides[side]}へスワイプ`);
       }
       inputPad.classList.toggle("on-beat", now);
       inputPad.style.setProperty("--distance", Math.min(1, Math.max(0, (left - Game.guardWindow(b)) / 900)));
@@ -170,8 +175,7 @@ function battleScreen() {
     }
     for (const { button, move, hint, label } of buttons) {
       const wait = Math.ceil(Game.cooldown(b, move) / 100) / 10;
-      const text = wait ? `あと${wait.toFixed(1)}秒` :
-        move === "guard" && imminent && Game.incoming(b).mode === "dodge" ? "防御不可" : label;
+      const text = wait ? `あと${wait.toFixed(1)}秒` : label;
       if (hint.textContent !== text) hint.textContent = text;
       const disabled = !!Game.unavailable(state, move);
       if (button.disabled !== disabled) button.disabled = disabled;
@@ -196,6 +200,14 @@ function battleScreen() {
     fx.innerHTML = `<span class="capture-ring"></span><span class="capture-gem">${icon("stone")}</span>
       ${Array.from({ length: 8 }, (_, i) => `<i style="--angle:${i * 45}deg"></i>`).join("")}
       <b>${success ? "捕獲成功！" : "捕獲失敗！"}</b>`;
+    let sounded = false;
+    function successSound() {
+      if (sounded) return;
+      sounded = true;
+      playSound("caught");
+    }
+    // 成功表示の開始は石が光るタイミングに合わせている。
+    if (success) fx.querySelector("b").addEventListener("animationstart", successSound, { once: true });
     field.append(fx);
     if (!success) {
       setTimeout(() => fx.remove(), 1550);
@@ -203,11 +215,12 @@ function battleScreen() {
     }
     foe.classList.add("sealed");
     // 途中で「動きを減らす」に切り替えて演出がキャンセルされても結果へ進む。
-    return Promise.allSettled(fx.getAnimations({ subtree: true }).map(animation => animation.finished));
+    return Promise.allSettled(fx.getAnimations({ subtree: true }).map(animation => animation.finished))
+      .then(successSound);
   }
 
   function animate(actor, offsets) {
-    if (reduced) return;
+    if (reducedMotion.matches) return;
     actor.querySelector(".fighter").animate(offsets.map(translate => ({ translate })), { duration: 330, easing: "ease-out" });
   }
 
@@ -222,6 +235,8 @@ function battleScreen() {
     else if (move === "potion") playSound("prayer");
     if (event === "enemy" || event === "lost") {
       if (result.frozen) impact(foe, "frost", "封じた！");
+      else if (paintBoss && finalArea()) animate(foe, ["-50% 0", "-94% 26%", "-68% 7%", "-50% 0"]);
+      else if (paintBoss) animate(foe, ["-50% 0", "-52% 18%", "-84% 13%", "-50% 0"]);
       else animate(foe, ["-50% 0", "-78% 12%", "-50% 0"]);
       if (damage) {
         impact(ally, "rage", `−${damage}`);
@@ -248,8 +263,9 @@ function battleScreen() {
 
   function handle(result) {
     if (result.event === "blocked") return notify(result.text);
+    if (result.event === "caught") captureMusic = true;
     writeMessage(message, result.text);
-    if (!reduced && !b.action) message.animate([{ opacity: 0, translate: "-50% -25%" }, { opacity: 1, translate: "-50% -50%" }], 170);
+    if (!reducedMotion.matches && !b.action) message.animate([{ opacity: 0, translate: "-50% -25%" }, { opacity: 1, translate: "-50% -50%" }], 170);
     effects(result);
     save();
     if (state.battle !== b) {
@@ -264,7 +280,6 @@ function battleScreen() {
       root.inert = true;
       root.classList.add("finished");
       if (result.event === "caught") {
-        playSound("caught");
         captureEffect(true).then(() => battleResult(result));
       } else {
         setTimeout(() => battleResult(result), result.event === "flee" ? 0 : 520);
@@ -304,15 +319,15 @@ function battleScreen() {
     const button = e.target.closest("[data-move]");
     if (!button || button.disabled) return;
     const move = button.dataset.move;
-    if (e.detail && (Game.arts[move] || move === "guard")) return;
+    if (e.detail && Game.arts[move]) return;
     battleCommand(move);
   };
 
-  function input(kind, touchDefense = null) {
+  function input(kind) {
     const action = b.action, swing = b.swings;
     sync();
     if (!signal.aborted && !speech.open && !panel.open && b.action === action && b.swings === swing) {
-      const result = Game.react(state, kind, touchDefense);
+      const result = Game.react(state, kind);
       handle(result);
       return result;
     }
@@ -331,7 +346,7 @@ function battleScreen() {
     segment.style.left = `${stroke?.x ?? e.clientX}px`;
     segment.style.top = `${stroke?.y ?? e.clientY}px`;
     traces.append(segment);
-    setTimeout(() => segment.remove(), reduced ? 100 : 340);
+    setTimeout(() => segment.remove(), reducedMotion.matches ? 100 : 340);
     stroke = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
   }
 
@@ -341,11 +356,10 @@ function battleScreen() {
     trace(e);
     if (!field.contains(e.target) && !combat.contains(e.target)) return;
     const move = e.target.closest("[data-move]:enabled")?.dataset.move;
-    if (move && !Game.arts[move] && move !== "guard") return;
+    if (move && !Game.arts[move]) return;
     if (!move && !b.action && !Game.canDefend(b)) return;
     // 技の選択から指を離さなくても、押したまま長押し・スワイプへ移れる。
     root.setPointerCapture(e.pointerId);
-    if (move === "guard") return input("guard");
     if (move) {
       battleCommand(move);
       if (!b.action || signal.aborted) return;
@@ -357,10 +371,7 @@ function battleScreen() {
     }
     gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, action: b.action, swing: b.swings, kind, move };
     if (kind === "hold") input("hold");
-    else if (!b.action && Game.incoming(b).mode !== "dodge") {
-      const result = input("guard");
-      if (gesture && result?.defense) gesture.touchDefense = { swing: gesture.swing, defense: result.defense };
-    }
+    else if (!b.action && Game.incoming(b).mode === "guard") input("guard");
   };
 
   function swipe(e) {
@@ -370,7 +381,7 @@ function battleScreen() {
     if ((horizontal ? Math.abs(dx) : -dy) < 32) return;
     if (gesture.action === b.action && gesture.swing === b.swings &&
         (gesture.action || Game.incoming(b).mode !== "guard")) {
-      input(horizontal ? (dx < 0 ? "left" : "right") : "up", gesture.touchDefense);
+      input(horizontal ? (dx < 0 ? "left" : "right") : "up");
     }
     gesture = null;
   }

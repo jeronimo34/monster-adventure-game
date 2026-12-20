@@ -41,7 +41,7 @@ button {
 button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid #ffe1a9; outline-offset: 3px; }
 button:enabled:active { transform: translateY(2px); }
-img, #sky {
+img, canvas {
   image-rendering: pixelated;
   object-fit: contain;
   pointer-events: none;
@@ -255,7 +255,7 @@ small { font-size: .76em; }
 .uncaught-mark {
   position: absolute;
   left: 50%;
-  bottom: 100%;
+  top: 0;
   translate: -50% 0;
   white-space: nowrap;
   padding: 3px 6px;
@@ -1182,7 +1182,7 @@ b.right { font-size: 1.5em; }
   padding: 14px max(18px, env(safe-area-inset-right)) max(23px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
 }
 .controls {
-  --slots: 8;
+  --slots: 7;
   --gap: 10px;
   position: relative;
   margin: auto;
@@ -1251,13 +1251,6 @@ b.right { font-size: 1.5em; }
 .commands .cooling small { color: #88dbea; font-variant-numeric: tabular-nums; }
 .captured { color: #b7ffe5; }
 .foe-stats .captured { display: block; font-size: .68em; margin-top: 3px; }
-.commands [data-move=guard]:enabled { border-color: #f2804a; color: #ffac7c; }
-.strike .commands [data-move=guard]:enabled {
-  color: #fff4b1;
-  border-color: #ffe584;
-  box-shadow: 0 0 18px #ffba42aa, inset 0 0 12px #ffba4288;
-  background: #673714;
-}
 
 /* 入力ガイドは戦闘の中央に重ね、下段のコマンドは固定する。 */
 .timing, .threat, .feedback, .escape {
@@ -1416,6 +1409,7 @@ b.right { font-size: 1.5em; }
   #atlas { top: calc(var(--top) + 62px); bottom: calc(var(--bottom) + 127px); }
   .trail { bottom: calc(var(--bottom) + 86px); }
   .controls { --slots: 4; --gap: 8px; }
+  .commands [data-move=flee] { grid-column: 3 / -1; }
   .commands .icon { width: 24px; height: 24px; }
   .commands .tile { height: 62px; }
   .battle-stats { padding: 14px 16px; }
@@ -1547,7 +1541,8 @@ b.right { font-size: 1.5em; }
   .boss .fighter { width: 52%; }
   .combat { padding: 5px 10px max(6px, env(safe-area-inset-bottom)); }
   .feedback, .escape, .threat { font-size: 13px; }
-  .controls { --slots: 8; --gap: 4px; }
+  .controls { --slots: 7; --gap: 4px; }
+  .commands [data-move=flee] { grid-column: auto; }
   .input-pad:not([hidden]) { flex-direction: row; font-size: 13px; gap: 1em; }
   .pad-ring { width: 2em; }
   .commands .tile { font-size: 12px; padding: 2px 0; height: 49px; gap: 2px; }
