@@ -387,6 +387,7 @@ const Game = (() => {
       if (!Object.hasOwn(b, "chargingArt")) b.chargingArt = null;
       if (!Object.hasOwn(b, "burnDamage")) b.burnDamage = b.burn ? Math.ceil(b.total * .1) : 0;
       if (!Object.hasOwn(b, "partyOrder") && Array.isArray(s.party)) b.partyOrder = [...s.party];
+      if (!Object.hasOwn(b, "catchFailures")) b.catchFailures = 0;
     }
   }
 
@@ -432,6 +433,7 @@ const Game = (() => {
         new Set(b.partyOrder).size !== s.party.length || !b.partyOrder.every(id => s.party.includes(id)) ||
         !count(b.point) || !reachable(s, b.point) || !validUnit(b.foe) || !s.seen.includes(b.foe.id) ||
         !b.foe.hp || !count(b.total) || b.foe.hp > b.total || !count(b.phase) || !count(b.swings) ||
+        !count(b.catchFailures) || b.catchFailures > 10 ||
         !count(b.time) || !count(b.hitAt) || b.hitAt <= b.time || !count(b.recover) ||
         ![null, "ward", "frost"].includes(b.shield) || ![null, "miss", "guard", "parry", "dodge"].includes(b.defense) ||
         !count(b.charge) || b.charge > 2 || (b.chargingArt !== null && (b.charge !== 1 || !Object.hasOwn(arts, b.chargingArt))) ||
@@ -565,7 +567,7 @@ const Game = (() => {
 
   function battle(foe, point, phase, partyOrder) {
     const b = {
-      point, phase, foe, total: foe.hp, swings: 0, time: 0, recover: 0, action: null, defense: null, escapeAt: null,
+      point, phase, foe, total: foe.hp, swings: 0, catchFailures: 0, time: 0, recover: 0, action: null, defense: null, escapeAt: null,
       charge: 0, chargingArt: null, ready: {}, marked: false, shield: null, burn: 0, burnDamage: 0, partyOrder: [...partyOrder],
     };
     b.hitAt = interval(b);
@@ -736,13 +738,13 @@ const Game = (() => {
     const hp = battle.foe.hp / battle.total;
     if (battle.phase || hp > 0.5) return 0;
     const chance = 75 - strength(battle.foe) * 2.2 - battle.foe.rank * 8;
-    return Math.max(3, Math.round(chance * (1 - hp * 1.35)));
+    return Math.min(100, Math.max(3, Math.round(chance * (1 - hp * 1.35))) + (battle.catchFailures ?? 0) * 10);
   }
 
   // 戦闘時計は表示中だけ進める。すべての予兆・入力・再使用判定は同じミリ秒基準。
   const timing = { perfect: 85, good: 155, late: 225, hold: 500, warning: 1450, guard: 450, parry: 140 };
   const utilityCooldowns = { catch: 3200, potion: 7200, swap: 3600 };
-  const escapeDelay = 3000, escapeRate = 65;
+  const escapeDelay = 3000;
   const grades = ["MISS", "かすり", "GOOD", "PERFECT"];
   const remaining = b => b.hitAt - b.time;
   const guardWindow = b => Math.max(240, timing.guard - points[b.point].area * 35 - Math.max(0, b.phase - 1) * 20);
@@ -752,6 +754,7 @@ const Game = (() => {
   const direction = b => incoming(b).up ? "up" : (b.foe.id + b.phase + b.swings) % 2 ? "left" : "right";
   const cooldown = (b, move) => Math.max(0, (b.ready[move] || 0) - b.time);
   const gap = s => strength(s.battle.foe, s.battle.phase) - strength(lead(s));
+  const escapeRate = s => Math.min(100, 65 + Math.max(0, -gap(s)) * 18);
   const blocked = text => ({ event: "blocked", text });
 
   function knownMove(state, move) {
@@ -802,6 +805,7 @@ const Game = (() => {
     if (move === "catch") {
       state.stone--;
       if (roll * 100 < catchRate(b)) return victory(state, true);
+      b.catchFailures = Math.min(10, b.catchFailures + 1);
       text = "星の石から抜け出した！";
     } else if (move === "potion") {
       heal(state, lead(state).id);
@@ -958,7 +962,7 @@ const Game = (() => {
       else if (next === missAt) events.push(beat(state, 0));
       else {
         b.escapeAt = null;
-        if ((escapeRoll ?? Math.random()) * 100 < escapeRate) {
+        if ((escapeRoll ?? Math.random()) * 100 < escapeRate(state)) {
           if (state.visited.includes(b.point)) arrive(state, b.point);
           state.battle = null;
           events.push({ event: "flee", text: "霧に紛れて退いた。" });

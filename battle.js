@@ -65,7 +65,7 @@ function battleScreen() {
       command("potion", "potion", "霊薬", `${state.potion} / ${Game.potionLimit(state)}`) +
       command("swap", "paw", "交代", "仲間を選択") +
       command("flee", "flag", leaving ? "撤退取消" : "撤退", boss ? "領主戦不可" :
-        leaving ? "準備中" : `${Game.escapeDelay / 1000}秒・${Game.escapeRate}%`, leaving);
+        leaving ? "準備中" : `${Game.escapeDelay / 1000}秒・${Game.escapeRate(state)}%`, leaving);
     buttons = [...commands.children].map(button => {
       const hint = button.querySelector("small");
       return { button, move: button.dataset.move, hint, label: hint.textContent };
