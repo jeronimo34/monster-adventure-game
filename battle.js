@@ -110,7 +110,7 @@ function battleScreen() {
     }
     const effects = [
       state.debugInvincible ? "<span>味方は無敵</span>" :
-        Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！ ${boss ? "交代推奨" : "捕獲か交代"}</span>` : "",
+        Game.gap(state) >= 2 ? `<span class="warning">直撃で即死！</span>` : "",
       b.marked ? "<span>呪印 ×2</span>" : "", b.burn ? `<span>燃焼 ${b.burn}</span>` : "",
       b.shield ? `<span>${Game.arts[b.shield].name}</span>` : "",
     ];
