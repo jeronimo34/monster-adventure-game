@@ -632,7 +632,7 @@ function smith(id, former) {
   const unit = state.friends[id];
   sheet("二つ名の鍛え直し", `<div class="balance">${wallet()}</div>
     ${former ? `<p>${epithet(former)} → ${epithet(Game.prefix(unit))}</p>` : ""}
-    ${specimen(unit)}<p class="note">等級は変わりません。今より弱くなることも、同じ二つ名がつくこともあります。</p>
+    ${specimen(unit)}
     <button class="tile wide accent" data-do="reforge" data-id="${id}" ${state.gold < Game.reforgeCost ? "disabled" : ""}>
       ${icon("spark")}再抽選　${Game.reforgeCost} G</button>
     <details class="odds"><summary>二つ名のレア度・確率・効果</summary>
@@ -658,7 +658,7 @@ function fusion() {
         </button>
       </div>`;
     });
-  sheet("魔物合成", `<p class="note">親の２体は失われます。未発見の親と、まだ合成したことのない子は「？」で表示します。</p>${cards.join("")}`,
+  sheet("魔物合成", `<p class="note">魔物を合成して、新たな魔物を生み出します。合成元は失われます。</p>${cards.join("")}`,
     { back: "town", town: true });
 }
 
@@ -712,16 +712,25 @@ function party(mode = "leader", selected = null) {
 }
 
 let dexPage = 0;
+function catalogNumber(id) {
+  const index = Game.catalog(state).findIndex(monster => monster.id === id);
+  if (index === -1) throw new Error(`図鑑番号を取得できません: ${id}`);
+  return index + 1;
+}
+
 function dex(page) {
   dexPage = page;
-  const entries = Game.catalog(state).filter(m => m.area === page).map(({ id, name, exclusive, gift }) => {
-    const seen = state.seen.includes(id);
-    return `<button class="entry" data-do="species" data-id="${id}">
-      <small>${gift ? "★" : String(id).padStart(3, "0")}</small>${state.friends[id] ? icon("check") : ""}
-      ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : exclusive ? "合成限定" : gift ? "贈り物" : "未発見"}</span>
-      ${state.caught.includes(id) ? '<span class="captured">捕獲済み</span>' : ""}
-    </button>`;
-  });
+  const entries = Game.catalog(state)
+    .map((monster, index) => ({ ...monster, number: index + 1 }))
+    .filter(m => m.area === page)
+    .map(({ id, name, exclusive, gift, number }) => {
+      const seen = state.seen.includes(id);
+      return `<button class="entry" data-do="species" data-id="${id}">
+        <small>${String(number).padStart(3, "0")}</small>${state.friends[id] ? icon("check") : ""}
+        ${seen ? pet(id) : '<span class="unknown">?</span>'}<span class="rank-${state.friends[id]?.rank || 0}">${seen ? name : exclusive ? "合成限定" : gift ? "贈り物" : "未発見"}</span>
+        ${state.caught.includes(id) ? '<span class="captured">捕獲済み</span>' : ""}
+      </button>`;
+    });
   sheet(`図鑑　${Game.catalogCount(state)} / ${catalogSize()}`, `
     <div class="paging">
       <button class="tile compact" aria-label="前の領域" data-do="prev">‹</button>
@@ -735,7 +744,7 @@ function details(id) {
   const { name, exclusive, gift, power } = Game.species(id);
   const seen = state.seen.includes(id);
   const home = world()[dexPage];
-  const title = `${gift ? "★" : `No.${String(id).padStart(3, "0")}`}　${seen ? name : "未発見"}`;
+  const title = `No.${String(catalogNumber(id)).padStart(3, "0")}　${seen ? name : "未発見"}`;
   const origin = gift ? "イオの依頼をすべて報告すると一度だけもらえる魔物" : exclusive ? "町の魔物合成でのみ生まれる魔物" : "";
   if (!seen) {
     sheet(title, `<div class="summary"><span class="unknown">?</span>${origin || "まだ出会っていない魔物"}</div>`, { back: "backDex" });

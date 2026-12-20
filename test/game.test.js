@@ -7,6 +7,20 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 
+test("最初の町で封印の先の噂を伝え、鍛え直し画面の等級説明を外す", () => {
+  const dialogue = game.regions[0].villagers[1][2];
+  assert.match(dialogue, /同じ魔物でも/);
+  assert.match(dialogue, /封印の先/);
+  assert.match(dialogue, /普通の個体より強い力/);
+  assert.match(dialogue, /噂/);
+  assert.match(dialogue, /同じ魔物.*紫の光.*金の輪/);
+  assert.doesNotMatch(dialogue, /希少種|伝説種/);
+  assert.doesNotMatch(dialogue, /等級|捕まえにくい/);
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const smith = source.slice(source.indexOf("function smith("), source.indexOf("function fusion()"));
+  assert.doesNotMatch(smith, /等級は変わりません/);
+});
+
 test("出撃枠と控えの任意の仲間を入れ替え、倒れた仲間は先頭にできない", () => {
   const s = game.newGame();
   for (const id of [2, 3, 4]) {
@@ -52,10 +66,11 @@ test("デバッグ全開放は全種を所持し既存編成を維持して専�
   s.friends[1].hp = 12;
   for (let i = 0; i < 2; i++) {
     assert.equal(context.change(s, "allMonsters", () => 0), undefined);
-    assert.equal(Object.keys(s.friends).length, game.monsters.length);
+    const available = game.monsters.filter(({ bossOnly }) => !bossOnly);
+    assert.equal(Object.keys(s.friends).length, available.length);
     assert.deepEqual(s.party, [1]);
     assert.equal(s.friends[1].hp, 12);
-    assert.ok(game.monsters.every(({ id }) => s.seen.includes(id) && s.friends[id]));
+    assert.ok(available.every(({ id }) => s.seen.includes(id) && s.friends[id]));
     assert.ok(game.extraOpen(s));
     assert.ok(game.allQuestsDone(s));
     assert.ok(game.canResume(JSON.parse(JSON.stringify(s)), true));
@@ -352,7 +367,7 @@ test("捕獲成功音は成功演出の開始に合わせ、アニメーショ�
   }
 });
 
-test("本編とEXの野生119種を設定確率で抽選し、EX領主と合成限定種・贈り物は出ない", () => {
+test("本編とEXの野生119種を設定確率で抽選し、捕獲不可の領主と贈り物は出ない", () => {
   const found = new Set();
   for (const region of game.areas) {
     for (const table of Object.values(region.encounters)) {
@@ -366,14 +381,14 @@ test("本編とEXの野生119種を設定確率で抽選し、EX領主と合成�
     }
   }
   assert.equal(found.size, 119);
-  const possible = new Set([...found, game.giftId, game.areas.at(-1).boss]);
+  const possible = new Set([...found, game.giftId, ...game.areas.map(area => area.boss)]);
   for (const { parents, child } of game.recipes) {
     assert.ok(parents.every(id => possible.has(id)));
     possible.add(child);
   }
   assert.equal(possible.size, game.monsters.length);
-  for (const { id, exclusive, gift } of game.monsters) {
-    assert.equal(found.has(id), !exclusive && !gift && id !== game.areas.at(-1).boss);
+  for (const { id, exclusive, gift, bossOnly } of game.monsters) {
+    assert.equal(found.has(id), !exclusive && !gift && !bossOnly);
   }
   const old = startBoss(5);
   old.battle = null;
@@ -382,6 +397,8 @@ test("本編とEXの野生119種を設定確率で抽選し、EX領主と合成�
   old.battle.foe.hp = old.battle.total = game.maxHp(old.battle.foe);
   old.friends[old.battle.foe.id] = { ...old.battle.foe };
   old.caught.push(old.battle.foe.id);
+  game.upgradeSave(old);
+  assert.ok(!old.caught.includes(game.areas[5].boss));
   assert.ok(game.canResume(JSON.parse(JSON.stringify(old))));
 });
 
@@ -744,28 +761,47 @@ test("図鑑の進捗は捕獲・合成・贈り物の履歴を数え、領主�
   assert.ok(game.visit(s, 0));
   assert.ok(game.fuse(s, 12, 0));
   assert.equal(game.catalogCount(s), 4);
+  assert.ok(game.catalog(s).some(m => m.id === 12));
   assert.ok(!s.friends[1] && !s.friends[6]);
   const restored = JSON.parse(JSON.stringify(s));
   game.upgradeSave(restored);
   assert.equal(game.catalogCount(restored), 4);
 
   const complete = startBoss(5);
-  complete.caught = game.monsters.filter(m => !m.exclusive && !m.gift && m.id !== game.areas[5].boss).map(m => m.id);
+  complete.caught = game.monsters.filter(m => !m.exclusive && !m.gift && !m.bossOnly).map(m => m.id);
   complete.fused = [...new Set(game.recipes.map(r => r.child))];
   complete.giftReceived = true;
-  assert.equal(game.catalogCount(complete), game.monsters.length - 1);
+  assert.equal(game.catalogCount(complete), 127);
   complete.visited.push(game.areas[5].start + 6);
-  complete.caught.push(game.areas[5].boss);
   complete.friends[game.areas[5].boss] = { id: game.areas[5].boss };
-  assert.equal(game.catalogCount(complete), game.monsters.length - 1);
-  assert.equal(game.catalog(complete).length, game.monsters.length - 1);
+  assert.equal(game.catalogCount(complete), 127);
+  assert.equal(game.catalog(complete).length, 127);
   complete.echo = 0;
-  assert.equal(game.catalogCount(complete), game.monsters.filter(m => m.area < 5).length);
+  assert.equal(game.catalogCount(complete), 106);
 });
 
-test("図鑑は以前捕獲した領主も表示せず、前後の番号と総数を保つ", () => {
+test("ラスボスは野生種と別IDで、旧ボス戦のセーブも引き継ぐ", () => {
+  const state = startBoss(4);
+  const bossId = game.regions.at(-1).boss;
+  assert.notEqual(bossId, 100);
+  assert.equal(game.species(bossId).name, "星蝕の覇眼王");
+  assert.equal(game.species(100).name, "無明の星竜");
+  assert.ok(game.catalog(state).some(m => m.id === 100));
+  assert.ok(!game.catalog(state).some(m => m.id === bossId));
+
+  const old = startBoss(4);
+  old.battle.foe.id = 100;
+  old.seen = old.seen.filter(id => id !== bossId);
+  if (!old.seen.includes(100)) old.seen.push(100);
+  game.upgradeSave(old);
+  assert.equal(old.battle.foe.id, bossId);
+  assert.ok(old.seen.includes(bossId));
+  assert.ok(game.canResume(JSON.parse(JSON.stringify(old))));
+});
+
+test("図鑑は領主を除外して後続を再採番し、贈り物も番号付きで表示する", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  const code = source.slice(source.indexOf("let dexPage ="), source.indexOf("function details("));
+  const code = source.slice(source.indexOf("let dexPage ="), source.indexOf("function achievements()"));
   const state = startBoss(5);
   const boss = game.areas[5].boss;
   state.friends[boss] = { id: boss, rank: 0 };
@@ -779,7 +815,19 @@ test("図鑑は以前捕獲した領主も表示せず、前後の番号と総�
   assert.match(title, /\/ 127$/);
   assert.match(html, /data-id="121"/);
   assert.doesNotMatch(html, /data-id="122"/);
-  assert.match(html, /data-id="123"/);
+  assert.match(html, /data-id="123">\s*<small>122<\/small>/);
+  assert.match(html, /data-id="128">\s*<small>127<\/small>/);
+  assert.doesNotMatch(html, /data-id="129"/);
+  state.giftReceived = true;
+  state.seen.push(game.giftId);
+  vm.runInContext("dex(4);", context);
+  assert.match(html, /data-id="127"/);
+  assert.match(html, /data-id="127">\s*<small>126<\/small>/);
+  assert.match(html, /data-id="100">\s*<small>100<\/small>/);
+  assert.doesNotMatch(html, /data-id="129"/);
+  assert.match(html, /灯紡ぎの雛/);
+  vm.runInContext("details(127);", context);
+  assert.match(title, /No\.126　灯紡ぎの雛/);
 });
 
 test("野生戦の討伐・捕獲と領主撃破の金額は従来の1.5倍", () => {
@@ -1249,6 +1297,21 @@ function solveSeals(s, area) {
   assert.ok(game.unseal(s, start + 9, symbols));
 }
 
+test("実績は達成される時期に近い順に並び、隠し実績は最後にまとまる", () => {
+  const badges = game.achievements(game.newGame());
+  assert.ok(badges.every(b => !b.goal.includes("本編")));
+  assert.deepEqual(badges.map(b => b.name), [
+    "初陣の勝利", "星の石の導き", "新しい命", "灯織りの頼み", "封印破り", "旅の足跡",
+    "小さな群れ", "未知の血統", "最初の鐘", "三つの鐘", "霧を越えて", "謎解きの達人",
+    "灰鐘の夜明け", "魔物研究家", "百戦錬磨", "眼鏡を割る者",
+    "残響の導き", "外神を退けし者", "暁天の産声", "星わたりの旅人", "大図鑑完成",
+  ]);
+  const firstSecret = badges.findIndex(b => b.secret);
+  assert.ok(firstSecret > 0);
+  assert.ok(badges.slice(0, firstSecret).every(b => !b.secret));
+  assert.ok(badges.slice(firstSecret).every(b => b.secret));
+});
+
 test("実績は初期の仲間を初捕獲とせず、捕獲・合成の記録から再開時にも判定する", () => {
   const s = game.newGame();
   const earned = state => game.achievements(state).filter(b => b.earned).map(b => b.name);
@@ -1262,6 +1325,33 @@ test("実績は初期の仲間を初捕獲とせず、捕獲・合成の記録�
   assert.deepEqual(earned(restored), ["初陣の勝利", "星の石の導き", "新しい命"]);
   assert.equal(game.achievements(restored).find(b => b.name === "小さな群れ").progress, 2);
   assert.deepEqual(restored, before);
+});
+
+test("イオの全依頼実績は「眼鏡を割る者」として隠される", () => {
+  const state = game.newGame();
+  const badge = () => game.achievements(state).find(item => item.name === "眼鏡を割る者");
+  assert.equal(badge().secret, true);
+  assert.equal(badge().earned, false);
+  state.journey.forEach(chapter => { chapter.quest = "done"; });
+  assert.equal(badge().earned, true);
+});
+
+test("図鑑完成の実績はEXを含む全127種を登録したときに達成する", () => {
+  const state = game.newGame();
+  const completed = s => game.achievements(s).find(b => b.name === "大図鑑完成");
+  const main = game.monsters.filter(m => m.area < 5 && !m.bossOnly);
+  const extra = game.monsters.filter(m => m.area === 5 && !m.bossOnly);
+  assert.equal(completed(state).secret, true);
+  assert.equal(completed(state).earned, false);
+  state.caught = main.filter(m => !m.exclusive && !m.gift).map(m => m.id);
+  state.fused = main.filter(m => m.exclusive).map(m => m.id);
+  state.giftReceived = true;
+  assert.equal(completed(state).progress, 106);
+  assert.equal(completed(state).earned, false);
+  state.caught.push(...extra.filter(m => !m.exclusive && !m.gift).map(m => m.id));
+  state.fused.push(...extra.filter(m => m.exclusive).map(m => m.id));
+  assert.equal(completed(state).progress, 127);
+  assert.equal(completed(state).earned, true);
 });
 
 test("全84地点の踏破。封印の難易度はステージ３が上限で、イオの依頼は本編５件で完了する", () => {
@@ -1280,7 +1370,8 @@ test("全84地点の踏破。封印の難易度はステージ３が上限で、
       assert.equal(s.echo, 0);
       for (const stop of [45, 28, 37, 37]) assert.ok(game.visit(s, stop));
       assert.equal(s.echo, 2);
-      assert.ok(game.achievements(s).every(b => !b.secret || !b.earned));
+      const earnedSecrets = game.achievements(s).filter(b => b.secret && b.earned).map(b => b.name);
+      assert.deepEqual(earnedSecrets, ["眼鏡を割る者"]);
       assert.ok(game.canResume(s));
       assert.equal(game.visit(s, id(0)), false);
       assert.ok(game.visit(s, 8));
@@ -1319,13 +1410,16 @@ test("全84地点の踏破。封印の難易度はステージ３が上限で、
   const restored = JSON.parse(JSON.stringify(s));
   assert.ok(game.canResume(restored));
   assert.ok(game.extraOpen(restored));
-  assert.ok(game.achievements(restored).filter(b => b.secret).every(b => b.earned));
+  const secrets = game.achievements(restored).filter(b => b.secret);
+  assert.ok(secrets.filter(b => b.name !== "大図鑑完成").every(b => b.earned));
+  assert.equal(secrets.find(b => b.name === "大図鑑完成").earned, false);
   assert.ok(game.allQuestsDone(restored));
   assert.ok(!restored.friends[game.giftId] && !restored.friends[126]);
   assert.equal(game.claimGift(restored), false);
   assert.equal(game.canResume({ ...restored, giftReceived: false }), false);
   assert.equal(game.strength(restored.friends[game.ultimateId]), 22);
-  assert.ok(game.strength(restored.friends[game.ultimateId]) >= Math.max(...game.monsters.slice(0, -1).map(m => m.power + (m.exclusive ? 0 : 2))));
+  assert.ok(game.strength(restored.friends[game.ultimateId]) >= Math.max(...game.monsters
+    .filter(m => !m.bossOnly && m.id !== game.ultimateId).map(m => m.power + (m.exclusive ? 0 : 2))));
 });
 
 test("封印を解かずに全５領域を進み、最後の第３形態を倒すまでクリアにならない", () => {

@@ -4,7 +4,7 @@
 const MOD = {
   monsters: {
     // 1: "assets/images/001.png",
-    // "100-3": "assets/images/last-boss-3.png",
+    // "129-3": "assets/images/last-boss-3.png",
   },
   music: {
     map: "assets/music/map.wav",

@@ -26,7 +26,8 @@ const Game = (() => {
       phases: [{ power: 3, hp: 158 }],
       villagers: [
         ["鐘守ロウ", "聖堂を守る鹿の角に、最初の鐘が絡んでいる。", "五つの鐘が戻り、霜の碑に星が映ったら、ここの三燭の祠にもう一度触れてくれ。地図にない道が開く。"],
-        ["灰衣の薬師", "魔物の体力を半分まで削り、星の石を掲げるんだ。", "同じ魔物でも二つ名で力が違う。捕まえたら、どちらを連れていくかよく見比べるんだよ。"],
+        ["灰衣の薬師", "魔物の体力を半分まで削り、星の石を掲げるんだ。",
+          "同じ魔物でも、背後に紫の光をまとっていたり、金の輪を浮かべていたりすることがあるらしい。そうした魔物は、普通の個体より強い力を持つんだって。封印の先には、そんな魔物が現れるという噂があるよ。"],
       ],
       quest: { title: "墓守の道連れ", goal: "この領域で１体捕獲する", stat: "caught", count: 1 },
       event: "水底に沈む千の鈴が、音もなく揺れている。",
@@ -193,7 +194,7 @@ const Game = (() => {
   }
 
   hybrids.forEach(addHybrid);
-  // 本編図鑑の番号（合成限定 101〜105 を含む）は変えない。
+  // 既存の野生種と合成限定種の内部IDは変えない。
   addRegion(extra, regions.length);
   extra.encounters[5] = extra.encounters[5].map(entry => entry.id === extra.boss ? { ...entry, id: 116 } : entry);
   extra.encounters[12] = extra.encounters[12].map(entry => entry.id === extra.boss ? { ...entry, id: 125 } : entry);
@@ -205,6 +206,11 @@ const Game = (() => {
   const ultimateId = monsters.length + 1;
   monsters.push({ id: ultimateId, name: "暁天の星鯨", area: 5, shape: 18, arts: ["fang", "prayer"], power: 22, exclusive: true });
   recipes.push({ parents: [126, giftId], child: ultimateId });
+  const wildDragonId = regions.at(-1).boss;
+  const finalBossId = monsters.length + 1;
+  monsters.push({ id: finalBossId, name: "星蝕の覇眼王", area: regions.length - 1, shape: 19, power: 22, bossOnly: true });
+  regions.at(-1).boss = finalBossId;
+  monsters[extra.boss - 1].bossOnly = true;
   const finalCastle = regions.at(-1).start + 6;
   const echoes = [regions[3].start + 3, regions[2].start + 9, regions[0].start + 8];
   const extraOpen = s => s.visited.includes(finalCastle) && s.echo === echoes.length;
@@ -268,11 +274,14 @@ const Game = (() => {
   const lead = state => state.friends[state.party[0]];
   const inTown = state => !state.battle && !state.candidate && here(state).node === 0;
   const allQuestsDone = state => state.journey.every(c => c.quest === "done");
-  const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift;
-  const catalog = state => monsters.filter(m => world(state)[m.area] && m.id !== extra.boss);
-  const catalogCount = state => catalog(state).filter(m =>
+  const wildSpecies = id => species(id) && !species(id).exclusive && !species(id).gift && !species(id).bossOnly;
+  const fullCatalog = monsters.filter(m => !m.bossOnly);
+  const registered = (state, m) =>
     state.caught.includes(m.id) || state.fused.includes(m.id) || !!state.friends[m.id] ||
-    (m.gift && state.giftReceived)).length;
+    (m.gift && state.giftReceived);
+  const catalog = state => fullCatalog.filter(m => world(state)[m.area]);
+  const catalogCount = state => catalog(state).filter(m => registered(state, m)).length;
+  const fullCatalogCount = state => fullCatalog.filter(m => registered(state, m)).length;
   function uncaughtAt(state, id) {
     const point = points[id];
     if (!point || !reachable(state, id)) return [];
@@ -290,26 +299,27 @@ const Game = (() => {
       icon, name, goal, progress: Math.min(value, target), target, secret, earned: value >= target,
     });
     return [
-      badge("compass", "旅の足跡", "10地点を踏破する", s.visited.length, 10),
-      badge("compass", "霧を越えて", "40地点を踏破する", s.visited.length, 40),
-      badge("lock", "封印破り", "祠か碑の謎を解く", solved),
-      badge("book", "謎解きの達人", "封印を10か所解く", solved, 10),
-      badge("spark", "初陣の勝利", "本編の野生戦に勝利する", wins),
-      badge("shield", "百戦錬磨", "本編の野生戦に100回勝利する", wins, 100),
-      badge("bell", "最初の鐘", "領主を初めて倒す", bells),
-      badge("bell", "三つの鐘", "本編の領主を3体倒す", bells, 3),
-      badge("crown", "灰鐘の夜明け", "本編の領主をすべて倒す", bells, regions.length),
-      badge("stone", "星の石の導き", "本編で初めて捕獲に成功する", captures),
-      badge("paw", "小さな群れ", "捕獲済みの魔物を10種にする", s.caught.length, 10),
-      badge("book", "魔物研究家", "捕獲済みの魔物を50種にする", s.caught.length, 50),
+      badge("spark", "初陣の勝利", "野生戦に勝利する", wins),
+      badge("stone", "星の石の導き", "初めて捕獲に成功する", captures),
       badge("spark", "新しい命", "魔物を合成する", s.fused.length),
-      badge("spark", "未知の血統", "合成限定の魔物を生み出す", hybrids),
       badge("scroll", "灯織りの頼み", "イオの依頼を1件報告する", quests),
-      badge("scroll", "灯をつなぐ者", "イオの依頼をすべて報告する", quests, regions.length),
+      badge("lock", "封印破り", "祠か碑の謎を解く", solved),
+      badge("compass", "旅の足跡", "10地点を踏破する", s.visited.length, 10),
+      badge("paw", "小さな群れ", "捕獲済みの魔物を10種にする", s.caught.length, 10),
+      badge("spark", "未知の血統", "合成限定の魔物を生み出す", hybrids),
+      badge("bell", "最初の鐘", "領主を初めて倒す", bells),
+      badge("bell", "三つの鐘", "領主を3体倒す", bells, 3),
+      badge("compass", "霧を越えて", "40地点を踏破する", s.visited.length, 40),
+      badge("book", "謎解きの達人", "封印を10か所解く", solved, 10),
+      badge("crown", "灰鐘の夜明け", "領主をすべて倒す", bells, regions.length),
+      badge("book", "魔物研究家", "捕獲済みの魔物を50種にする", s.caught.length, 50),
+      badge("shield", "百戦錬磨", "野生戦に100回勝利する", wins, 100),
+      badge("scroll", "眼鏡を割る者", "イオの依頼をすべて報告する", quests, regions.length, true),
       badge("star", "残響の導き", "残響の印をすべて集める", s.echo, echoes.length, true),
       badge("crown", "外神を退けし者", "千貌の外神を倒す", s.visited.includes(extra.start + 6), 1, true),
       badge("star", "暁天の産声", "暁天の星鯨を合成する", s.fused.includes(ultimateId), 1, true),
       badge("compass", "星わたりの旅人", "すべての地点を踏破する", s.visited.length, points.length, true),
+      badge("book", "大図鑑完成", "図鑑の全127種を登録する", fullCatalogCount(s), fullCatalog.length, true),
     ];
   }
 
@@ -364,9 +374,15 @@ const Game = (() => {
       const owned = new Set([1, ...Object.keys(s.friends).map(Number), ...parents]);
       s.caught = [...owned].filter(id => s.seen.includes(id) && wildSpecies(id) && !s.fused.includes(id));
     }
+    if (Array.isArray(s.caught)) s.caught = s.caught.filter(id => wildSpecies(id));
     if (!Object.hasOwn(s, "giftReceived")) s.giftReceived = s.seen.includes(giftId);
     const b = s.battle;
     if (b && typeof b === "object") {
+      if (b.phase && b.foe?.id === wildDragonId && points[b.point]?.area === regions.length - 1 &&
+          points[b.point]?.node === 6) {
+        b.foe.id = finalBossId;
+        if (!s.seen.includes(finalBossId)) s.seen.push(finalBossId);
+      }
       // 旧版の領主戦と、２形態だった裏海の領主戦は残りHPの割合を引き継ぐ。
       const twoPhaseSquid = b.foe?.id === extra.boss && b.total === [1300, 1500][b.phase - 1];
       const phase = b.phase && areas[points[b.point]?.area]?.phases[b.phase - 1];

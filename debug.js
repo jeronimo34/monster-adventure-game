@@ -18,7 +18,7 @@
       `<option value="${value}" ${value === selected ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
 
   function mapTools() {
-    const species = Game.monsters.filter(m => !m.gift);
+    const species = Game.monsters.filter(m => !m.gift && !m.bossOnly);
     return `
       ${list("area", "領域", Game.areas.map((r, i) => [i, r.name]), here().area)}
       <div class="grid">
@@ -181,7 +181,7 @@
           chapter.quest = "done";
         });
         s.giftReceived = true;
-        for (const monster of Game.monsters) {
+        for (const monster of Game.monsters.filter(m => !m.bossOnly)) {
           const { id } = monster;
           if (!s.friends[id]) {
             const unit = { id, rank: 0, prefix: 0 };
@@ -189,7 +189,7 @@
             s.friends[id] = unit;
           }
           if (!s.seen.includes(id)) s.seen.push(id);
-          if (!monster.exclusive && !monster.gift && !s.caught.includes(id)) s.caught.push(id);
+          if (!monster.exclusive && !monster.gift && !monster.bossOnly && !s.caught.includes(id)) s.caught.push(id);
         }
         for (const { child } of Game.recipes) if (!s.fused.includes(child)) s.fused.push(child);
         break;
